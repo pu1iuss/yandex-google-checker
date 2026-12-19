@@ -50,8 +50,7 @@ public class MonitoringService extends Service {
     private static final int ONGOING_ID = 101;
     private static final int ALERT_ID = 102;
 
-    private static final long INTERVAL =
-            5 * 60 * 1000L;
+    private static final long INTERVAL = 5 * 60 * 1000L;
 
     private final Handler handler =
             new Handler(Looper.getMainLooper());
@@ -65,7 +64,7 @@ public class MonitoringService extends Service {
     private BroadcastReceiver unlockReceiver;
 
     private boolean receiverRegistered = false;
-    private boolean oneShot = false;
+    private volatile boolean oneShot = false;
 
     private final Runnable periodicCheck = new Runnable() {
         @Override
@@ -76,7 +75,6 @@ public class MonitoringService extends Service {
             }
 
             runCheck();
-
             handler.postDelayed(this, INTERVAL);
         }
     };
@@ -85,10 +83,7 @@ public class MonitoringService extends Service {
     public void onCreate() {
         super.onCreate();
 
-        prefs = getSharedPreferences(
-                PREFS,
-                MODE_PRIVATE
-        );
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         cm = (ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
@@ -113,7 +108,7 @@ public class MonitoringService extends Service {
                     .putBoolean("monitoring", false)
                     .apply();
 
-            handler.removeCallbacksAndMessages(null);
+            handler.removeCallbacks(periodicCheck);
             unregisterUnlockReceiver();
 
             stopForeground(true);
@@ -138,17 +133,11 @@ public class MonitoringService extends Service {
 
             runCheck();
 
-            handler.postDelayed(
-                    periodicCheck,
-                    INTERVAL
-            );
+            handler.postDelayed(periodicCheck, INTERVAL);
 
         } else if (ACTION_CHECK_NOW.equals(action)) {
 
-            oneShot = !prefs.getBoolean(
-                    "monitoring",
-                    false
-            );
+            oneShot = !prefs.getBoolean("monitoring", false);
 
             runCheck();
         }
@@ -203,17 +192,22 @@ public class MonitoringService extends Service {
 
     private boolean isVpnActive() {
 
-        for (Network network : cm.getAllNetworks()) {
+        if (cm == null) return false;
 
-            NetworkCapabilities caps =
-                    cm.getNetworkCapabilities(network);
+        try {
+            for (Network network : cm.getAllNetworks()) {
 
-            if (caps != null &&
-                    caps.hasTransport(
-                            NetworkCapabilities.TRANSPORT_VPN
-                    )) {
-                return true;
+                NetworkCapabilities caps =
+                        cm.getNetworkCapabilities(network);
+
+                if (caps != null &&
+                        caps.hasTransport(
+                                NetworkCapabilities.TRANSPORT_VPN
+                        )) {
+                    return true;
+                }
             }
+        } catch (Exception ignored) {
         }
 
         return false;
@@ -221,24 +215,29 @@ public class MonitoringService extends Service {
 
     private Network findCellularNetwork() {
 
-        for (Network network : cm.getAllNetworks()) {
+        if (cm == null) return null;
 
-            NetworkCapabilities caps =
-                    cm.getNetworkCapabilities(network);
+        try {
+            for (Network network : cm.getAllNetworks()) {
 
-            if (caps == null) continue;
+                NetworkCapabilities caps =
+                        cm.getNetworkCapabilities(network);
 
-            boolean cellular = caps.hasTransport(
-                    NetworkCapabilities.TRANSPORT_CELLULAR
-            );
+                if (caps == null) continue;
 
-            boolean internet = caps.hasCapability(
-                    NetworkCapabilities.NET_CAPABILITY_INTERNET
-            );
+                boolean cellular = caps.hasTransport(
+                        NetworkCapabilities.TRANSPORT_CELLULAR
+                );
 
-            if (cellular && internet) {
-                return network;
+                boolean internet = caps.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_INTERNET
+                );
+
+                if (cellular && internet) {
+                    return network;
+                }
             }
+        } catch (Exception ignored) {
         }
 
         return null;
@@ -250,71 +249,87 @@ public class MonitoringService extends Service {
             return;
         }
 
+        prefs.edit()
+                .putString("state", "Проверка...")
+                .apply();
+
         new Thread(() -> {
 
-            if (isVpnActive()) {
+            try {
 
-                prefs.edit()
-                        .putString(
-                                "vpn",
-                                "VPN обнаружен — проверка пропущена"
-                        )
-                        .putString(
-                                "state",
-                                "Проверка пропущена: VPN"
-                        )
-                        .apply();
+                if (isVpnActive()) {
 
-                finishCheck();
-                return;
-            }
+                    prefs.edit()
+                            .putString(
+                                    "vpn",
+                                    "VPN обнаружен — проверка пропущена"
+                            )
+                            .putString(
+                                    "state",
+                                    "Проверка пропущена: VPN"
+                            )
+                            .apply();
 
-            Network network = findCellularNetwork();
+                    return;
+                }
 
-            if (network == null) {
+                Network network = findCellularNetwork();
+
+                if (network == null) {
+
+                    saveResult(
+                            false,
+                            false,
+                            false,
+                            "Мобильная сеть недоступна",
+                            "VPN не обнаружен"
+                    );
+
+                    return;
+                }
+
+                boolean google = checkSite(
+                        network,
+                        "https://www.google.com/generate_204"
+                );
+
+                boolean yandex = checkSite(
+                        network,
+                        "https://ya.ru/"
+                );
+
+                boolean max = checkSite(
+                        network,
+                        "https://max.ru/"
+                );
+
+                String state = determineState(
+                        google,
+                        yandex,
+                        max
+                );
 
                 saveResult(
-                        false,
-                        false,
-                        false,
-                        "Мобильная сеть недоступна",
+                        google,
+                        yandex,
+                        max,
+                        state,
                         "VPN не обнаружен"
                 );
 
+            } catch (Exception e) {
+
+                prefs.edit()
+                        .putString(
+                                "state",
+                                "Ошибка проверки"
+                        )
+                        .apply();
+
+            } finally {
+
                 finishCheck();
-                return;
             }
-
-            boolean google = checkSite(
-                    network,
-                    "https://www.google.com/generate_204"
-            );
-
-            boolean yandex = checkSite(
-                    network,
-                    "https://ya.ru/"
-            );
-
-            boolean max = checkSite(
-                    network,
-                    "https://max.ru/"
-            );
-
-            String state = determineState(
-                    google,
-                    yandex,
-                    max
-            );
-
-            saveResult(
-                    google,
-                    yandex,
-                    max,
-                    state,
-                    "VPN не обнаружен"
-            );
-
-            finishCheck();
 
         }).start();
     }
@@ -335,14 +350,13 @@ public class MonitoringService extends Service {
 
             connection.setConnectTimeout(7000);
             connection.setReadTimeout(7000);
-
             connection.setRequestMethod("GET");
             connection.setInstanceFollowRedirects(true);
             connection.setUseCaches(false);
 
             connection.setRequestProperty(
                     "User-Agent",
-                    "WhiteListChecker/1.2"
+                    "WhiteListChecker/1.3"
             );
 
             int code = connection.getResponseCode();
@@ -473,10 +487,7 @@ public class MonitoringService extends Service {
 
     private Notification buildOngoingNotification() {
 
-        Intent intent = new Intent(
-                this,
-                MainActivity.class
-        );
+        Intent intent = new Intent(this, MainActivity.class);
 
         PendingIntent pending = PendingIntent.getActivity(
                 this,
@@ -490,12 +501,12 @@ public class MonitoringService extends Service {
                 this,
                 MONITOR_CHANNEL
         )
-                .setSmallIcon(
-                        android.R.drawable.ic_popup_sync
-                )
+                .setSmallIcon(android.R.drawable.ic_popup_sync)
                 .setContentTitle("WhiteList Checker Alpha")
                 .setContentText(
-                        "Автопроверка активна · интервал 5 минут"
+                        prefs.getBoolean("monitoring", false)
+                                ? "Автопроверка активна · 5 минут"
+                                : "Выполняется проверка"
                 )
                 .setContentIntent(pending)
                 .setOngoing(true)
@@ -519,10 +530,7 @@ public class MonitoringService extends Service {
 
         } else {
 
-            startForeground(
-                    ONGOING_ID,
-                    notification
-            );
+            startForeground(ONGOING_ID, notification);
         }
     }
 
@@ -536,10 +544,7 @@ public class MonitoringService extends Service {
 
     private void sendStateNotification(String state) {
 
-        Intent intent = new Intent(
-                this,
-                MainActivity.class
-        );
+        Intent intent = new Intent(this, MainActivity.class);
 
         PendingIntent pending = PendingIntent.getActivity(
                 this,
@@ -554,9 +559,7 @@ public class MonitoringService extends Service {
                         this,
                         ALERT_CHANNEL
                 )
-                .setSmallIcon(
-                        android.R.drawable.stat_sys_warning
-                )
+                .setSmallIcon(android.R.drawable.stat_sys_warning)
                 .setContentTitle(
                         "WhiteList Checker: изменение сети"
                 )
@@ -584,11 +587,6 @@ public class MonitoringService extends Service {
                     notification
             );
         }
-    }
-
-    @Override
-    public void onTaskRemoved(Intent rootIntent) {
-        super.onTaskRemoved(rootIntent);
     }
 
     @Override
