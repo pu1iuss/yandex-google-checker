@@ -146,8 +146,10 @@ public class MainActivity extends Activity {
                         scroll
                 );
 
-        controller.setAppearanceLightStatusBars(!darkMode());
-        controller.setAppearanceLightNavigationBars(!darkMode());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(!darkMode());
+            controller.setAppearanceLightNavigationBars(!darkMode());
+        }
 
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(
                 scroll,
@@ -233,13 +235,11 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(background());
         scroll.addView(root);
 
-        applySystemInsets(scroll, root);
-
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setOrientation(LinearLayout.HORIZONTAL);
 
-        TextView title = makeText("WhiteList Checker", 24);
+        TextView title = makeText("WhiteList Checker Alpha", 24);
         title.setTypeface(null, Typeface.BOLD);
 
         header.addView(
@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
 
         root.addView(header);
 
-        TextView version = makeText("VERSION 1.4", 12);
+        TextView version = makeText("VERSION 1.2", 12);
         version.setTextColor(secondary());
         root.addView(version);
 
@@ -337,6 +337,9 @@ public class MainActivity extends Activity {
         );
 
         setContentView(scroll);
+
+        scroll.post(() -> applySystemInsets(scroll, root));
+
         updateResults();
     }
 
@@ -367,8 +370,6 @@ public class MainActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(background());
         scroll.addView(root);
-
-        applySystemInsets(scroll, root);
 
         TextView title = makeText("Настройки", 25);
         title.setTypeface(null, Typeface.BOLD);
@@ -578,6 +579,8 @@ public class MainActivity extends Activity {
         root.addView(note, noteParams);
 
         setContentView(scroll);
+
+        scroll.post(() -> applySystemInsets(scroll, root));
     }
 
     private void sendHyperIslandTest() {
@@ -614,7 +617,7 @@ public class MainActivity extends Activity {
         android.app.Notification notification =
                 new NotificationCompat.Builder(this, CHANNEL)
                         .setSmallIcon(android.R.drawable.ic_dialog_info)
-                        .setContentTitle("WhiteList Checker")
+                        .setContentTitle("WhiteList Checker Alpha")
                         .setContentText(
                                 "Тестовое уведомление HyperIsland"
                         )
