@@ -1,66 +1,98 @@
+
 package com.checker.yandexgoogle;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
-import com.google.android.material.color.DynamicColors;
-import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.color.MaterialColors;
+import com.google.android.material.materialswitch.MaterialSwitch;
 
 public class MainActivity extends Activity {
 
     private static final String PREFS = "checker_settings";
+    private static final String CHANNEL = "hyperisland_test";
+
+    private SharedPreferences prefs;
 
     private TextView statusText;
     private TextView googleText;
     private TextView yandexText;
     private TextView maxText;
     private TextView vpnText;
-
     private MaterialSwitch monitorSwitch;
-    private SharedPreferences prefs;
+
+    private boolean settingsScreen = false;
+
+    private final Handler handler =
+            new Handler(Looper.getMainLooper());
+
+    private final Runnable refreshRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!settingsScreen && statusText != null) {
+                updateResults();
+            }
+            handler.postDelayed(this, 700);
+        }
+    };
 
     private int dp(float value) {
-        return (int) (value * getResources()
-                .getDisplayMetrics().density + 0.5f);
+        return (int) (value *
+                getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private TextView makeText(String value, int size) {
-        TextView text = new TextView(this);
-        text.setText(value);
-        text.setTextSize(size);
-        text.setTextColor(MaterialColors.getColor(
-                this,
-                com.google.android.material.R.attr.colorOnSurface,
-                0xFFFFFFFF
-        ));
-        return text;
+    private int accent() {
+        return prefs.getInt("accent_color", Color.rgb(80, 120, 255));
+    }
+
+    private boolean darkMode() {
+        return prefs.getBoolean("dark_theme", true);
+    }
+
+    private int background() {
+        return darkMode() ? Color.rgb(18, 18, 22) : Color.rgb(248, 248, 252);
+    }
+
+    private int foreground() {
+        return darkMode() ? Color.WHITE : Color.rgb(25, 25, 30);
+    }
+
+    private int secondary() {
+        return darkMode() ? 0xFFAAAAAA : 0xFF666666;
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(savedInstanceState);
 
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         requestNotificationPermission();
-        buildInterface();
-        updateResults();
+        showMainScreen();
+
+        handler.post(refreshRunnable);
     }
 
     private void requestNotificationPermission() {
@@ -78,115 +110,103 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void buildInterface() {
+    private TextView makeText(String value, int size) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(foreground());
+        return text;
+    }
 
-        int surface = MaterialColors.getColor(
-                this,
-                com.google.android.material.R.attr.colorSurface,
-                0xFF121212
-        );
+    private LinearLayout createRoot() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(22), dp(22), dp(22), dp(22));
+        root.setBackgroundColor(background());
+        return root;
+    }
 
-        int primary = MaterialColors.getColor(
-                this,
-                com.google.android.material.R.attr.colorPrimary,
-                0xFFD0BCFF
-        );
+    private void addSpace(LinearLayout root, int height) {
+        root.addView(new View(this),
+                new LinearLayout.LayoutParams(1, dp(height)));
+    }
 
-        int onPrimary = MaterialColors.getColor(
-                this,
-                com.google.android.material.R.attr.colorOnPrimary,
-                0xFF381E72
-        );
+    private MaterialButton makeButton(String label) {
+        MaterialButton button = new MaterialButton(this);
+        button.setText(label);
+        button.setTextColor(Color.WHITE);
+        button.setBackgroundTintList(
+                ColorStateList.valueOf(accent()));
+        button.setCornerRadius(dp(18));
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        button.setAllCaps(false);
+        return button;
+    }
+
+    private void showMainScreen() {
+        settingsScreen = false;
+
+        LinearLayout root = createRoot();
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(surface);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(24), dp(25), dp(24), dp(25));
-
+        scroll.setBackgroundColor(background());
         scroll.addView(root);
 
-        TextView title = makeText(
-                "WhiteList Checker",
-                25
-        );
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView title = makeText("WhiteList Checker", 24);
         title.setTypeface(null, Typeface.BOLD);
-        root.addView(title);
 
-        TextView version = makeText(
-                "ALPHA · VERSION 1.2",
-                12
-        );
-        version.setAlpha(0.65f);
+        header.addView(title,
+                new LinearLayout.LayoutParams(0, -2, 1));
 
-        LinearLayout.LayoutParams versionParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        versionParams.topMargin = dp(5);
-        root.addView(version, versionParams);
+        MaterialButton settings = makeButton("Настройки");
+        settings.setTextSize(12);
+        header.addView(settings);
+        settings.setOnClickListener(v -> showSettingsScreen());
 
-        View space1 = new View(this);
-        root.addView(space1,
-                new LinearLayout.LayoutParams(1, dp(65)));
+        root.addView(header);
 
-        statusText = makeText(
-                "Готов к проверке",
-                20
-        );
+        TextView version = makeText("ALPHA · VERSION 1.3", 12);
+        version.setTextColor(secondary());
+        root.addView(version);
+
+        addSpace(root, 55);
+
+        statusText = makeText("Готов к проверке", 20);
         statusText.setGravity(Gravity.CENTER);
         statusText.setTypeface(null, Typeface.BOLD);
         root.addView(statusText);
 
         TextView subtitle = makeText(
-                "Проверка через мобильную сеть",
-                13
-        );
+                "Проверка через мобильную сеть", 13);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setAlpha(0.7f);
+        subtitle.setTextColor(secondary());
 
-        LinearLayout.LayoutParams subtitleParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = dp(8);
-        root.addView(subtitle, subtitleParams);
+        root.addView(subtitle);
 
-        MaterialButton checkButton =
-                new MaterialButton(this);
+        MaterialButton check = makeButton("ПРОВЕРИТЬ");
+        check.setTextSize(17);
 
-        checkButton.setText("ПРОВЕРИТЬ");
-        checkButton.setTextSize(17);
-        checkButton.setTextColor(onPrimary);
-        checkButton.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(primary)
-        );
-        checkButton.setCornerRadius(dp(100));
-        checkButton.setInsetTop(0);
-        checkButton.setInsetBottom(0);
-        checkButton.setAllCaps(false);
+        LinearLayout.LayoutParams checkParams =
+                new LinearLayout.LayoutParams(dp(170), dp(64));
+        checkParams.gravity = Gravity.CENTER;
+        checkParams.topMargin = dp(35);
+        checkParams.bottomMargin = dp(35);
 
-        LinearLayout.LayoutParams buttonParams =
-                new LinearLayout.LayoutParams(
-                        dp(164),
-                        dp(164)
-                );
+        root.addView(check, checkParams);
 
-        buttonParams.gravity = Gravity.CENTER;
-        buttonParams.topMargin = dp(35);
-        buttonParams.bottomMargin = dp(35);
-
-        root.addView(checkButton, buttonParams);
-
-        checkButton.setOnClickListener(v -> {
-            statusText.setText("Проверяем сервисы...");
+        check.setOnClickListener(v -> {
+            statusText.setText("Проверка...");
             startMonitoringService(
-                    MonitoringService.ACTION_CHECK_NOW
-            );
+                    MonitoringService.ACTION_CHECK_NOW);
         });
 
-        TextView resultsTitle = makeText(
-                "РЕЗУЛЬТАТЫ",
-                13
-        );
+        TextView resultsTitle = makeText("РЕЗУЛЬТАТЫ", 13);
         resultsTitle.setTypeface(null, Typeface.BOLD);
         root.addView(resultsTitle);
 
@@ -194,141 +214,262 @@ public class MainActivity extends Activity {
         yandexText = addResult(root, "Яндекс");
         maxText = addResult(root, "MAX");
 
-        vpnText = makeText(
-                "VPN: неизвестно",
-                14
-        );
-
+        vpnText = makeText("VPN: неизвестно", 14);
         LinearLayout.LayoutParams vpnParams =
                 new LinearLayout.LayoutParams(-1, -2);
-        vpnParams.topMargin = dp(18);
+        vpnParams.topMargin = dp(20);
         root.addView(vpnText, vpnParams);
 
-        View divider = new View(this);
-        divider.setBackgroundColor(
-                MaterialColors.getColor(
-                        this,
-                        com.google.android.material.R.attr.colorOutlineVariant,
-                        0xFF555555
-                )
-        );
-
-        LinearLayout.LayoutParams dividerParams =
-                new LinearLayout.LayoutParams(-1, dp(1));
-        dividerParams.topMargin = dp(25);
-        dividerParams.bottomMargin = dp(20);
-        root.addView(divider, dividerParams);
+        addSpace(root, 25);
 
         monitorSwitch = new MaterialSwitch(this);
-        monitorSwitch.setText(
-                "Автоматический мониторинг"
-        );
-        monitorSwitch.setTextSize(15);
-
+        monitorSwitch.setText("Автоматический мониторинг");
+        monitorSwitch.setTextColor(foreground());
         root.addView(monitorSwitch);
 
         TextView interval = makeText(
                 "Проверка каждые 5 минут и при разблокировке",
-                12
-        );
-        interval.setAlpha(0.7f);
-
-        LinearLayout.LayoutParams intervalParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        intervalParams.topMargin = dp(7);
-        root.addView(interval, intervalParams);
+                12);
+        interval.setTextColor(secondary());
+        root.addView(interval);
 
         monitorSwitch.setChecked(
-                prefs.getBoolean("monitoring", false)
-        );
+                prefs.getBoolean("monitoring", false));
 
         monitorSwitch.setOnCheckedChangeListener(
                 (button, enabled) -> {
-                    if (enabled) {
-                        startMonitoringService(
-                                MonitoringService.ACTION_ENABLE
-                        );
-                    } else {
-                        startMonitoringService(
-                                MonitoringService.ACTION_DISABLE
-                        );
-                    }
-                }
-        );
+                    startMonitoringService(
+                            enabled
+                                    ? MonitoringService.ACTION_ENABLE
+                                    : MonitoringService.ACTION_DISABLE
+                    );
+                });
+
+        setContentView(scroll);
+        updateResults();
+    }
+
+    private TextView addResult(LinearLayout root, String name) {
+        TextView row = makeText(name + " · Не проверен", 15);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(15);
+
+        root.addView(row, params);
+        return row;
+    }
+
+    private void showSettingsScreen() {
+        settingsScreen = true;
+
+        LinearLayout root = createRoot();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(root);
+
+        TextView title = makeText("Настройки", 25);
+        title.setTypeface(null, Typeface.BOLD);
+        root.addView(title);
+
+        addSpace(root, 20);
+
+        MaterialButton back = makeButton("← Назад");
+        root.addView(back);
+        back.setOnClickListener(v -> showMainScreen());
+
+        addSpace(root, 25);
+
+        TextView appearance = makeText("ОФОРМЛЕНИЕ", 13);
+        appearance.setTypeface(null, Typeface.BOLD);
+        root.addView(appearance);
+
+        MaterialSwitch themeSwitch = new MaterialSwitch(this);
+        themeSwitch.setText("Тёмная тема");
+        themeSwitch.setTextColor(foreground());
+        themeSwitch.setChecked(darkMode());
+        root.addView(themeSwitch);
+
+        themeSwitch.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("dark_theme", checked).apply();
+            showSettingsScreen();
+        });
+
+        addSpace(root, 18);
+
+        TextView colorsTitle = makeText("Акцентный цвет", 16);
+        root.addView(colorsTitle);
+
+        int[] colors = {
+                Color.rgb(70, 120, 255),
+                Color.rgb(40, 180, 100),
+                Color.rgb(230, 65, 65),
+                Color.rgb(155, 90, 220),
+                Color.rgb(235, 180, 40),
+                Color.rgb(30, 180, 210),
+                Color.rgb(230, 100, 160)
+        };
+
+        String[] names = {
+                "Синий", "Зелёный", "Красный",
+                "Фиолетовый", "Жёлтый", "Голубой", "Розовый"
+        };
+
+        for (int i = 0; i < colors.length; i++) {
+            final int selected = colors[i];
+
+            MaterialButton colorButton = makeButton(names[i]);
+            colorButton.setBackgroundTintList(
+                    ColorStateList.valueOf(selected));
+
+            LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(-1, dp(46));
+            params.topMargin = dp(7);
+
+            root.addView(colorButton, params);
+
+            colorButton.setOnClickListener(v -> {
+                prefs.edit().putInt("accent_color", selected).apply();
+                showSettingsScreen();
+            });
+        }
+
+        addSpace(root, 15);
+
+        TextView customTitle = makeText("Свой цвет HEX", 16);
+        root.addView(customTitle);
+
+        EditText hexInput = new EditText(this);
+        hexInput.setSingleLine(true);
+        hexInput.setHint("#RRGGBB");
+        hexInput.setTextColor(foreground());
+        hexInput.setHintTextColor(secondary());
+        root.addView(hexInput);
+
+        MaterialButton applyColor = makeButton("Применить свой цвет");
+        root.addView(applyColor);
+
+        applyColor.setOnClickListener(v -> {
+            String value = hexInput.getText().toString().trim();
+
+            try {
+                int color = Color.parseColor(value);
+                prefs.edit().putInt("accent_color", color).apply();
+                Toast.makeText(this, "Цвет сохранён",
+                        Toast.LENGTH_SHORT).show();
+                showSettingsScreen();
+            } catch (Exception e) {
+                Toast.makeText(this, "Неверный HEX-код",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        addSpace(root, 30);
+
+        TextView islandTitle = makeText("HYPERISLAND", 13);
+        islandTitle.setTypeface(null, Typeface.BOLD);
+        root.addView(islandTitle);
+
+        MaterialSwitch islandSwitch = new MaterialSwitch(this);
+        islandSwitch.setText("Интеграция с HyperIsland");
+        islandSwitch.setTextColor(foreground());
+        islandSwitch.setChecked(
+                prefs.getBoolean("hyperisland", false));
+        root.addView(islandSwitch);
+
+        MaterialButton islandTest =
+                makeButton("Проверить HyperIsland");
+
+        LinearLayout.LayoutParams testParams =
+                new LinearLayout.LayoutParams(-1, dp(50));
+        testParams.topMargin = dp(10);
+        root.addView(islandTest, testParams);
+
+        islandTest.setEnabled(islandSwitch.isChecked());
+        islandTest.setAlpha(islandSwitch.isChecked() ? 1f : 0.4f);
+
+        islandSwitch.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("hyperisland", checked).apply();
+            islandTest.setEnabled(checked);
+            islandTest.setAlpha(checked ? 1f : 0.4f);
+        });
+
+        islandTest.setOnClickListener(v -> {
+            if (islandSwitch.isChecked()) {
+                sendHyperIslandTest();
+            }
+        });
+
+        TextView note = makeText(
+                "Тест отправляет обычное Android-уведомление. "
+                + "Появление именно в HyperIsland зависит от поддержки "
+                + "и правил Xiaomi HyperOS.",
+                12);
+        note.setTextColor(secondary());
+
+        LinearLayout.LayoutParams noteParams =
+                new LinearLayout.LayoutParams(-1, -2);
+        noteParams.topMargin = dp(10);
+        root.addView(note, noteParams);
 
         setContentView(scroll);
     }
 
-    private TextView addResult(
-            LinearLayout root,
-            String name
-    ) {
-        TextView row = makeText(
-                name + "  ·  Не проверен",
-                15
-        );
+    private void sendHyperIslandTest() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel =
+                    new NotificationChannel(
+                            CHANNEL,
+                            "Тест HyperIsland",
+                            NotificationManager.IMPORTANCE_HIGH);
 
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, -2);
+            NotificationManager manager =
+                    getSystemService(NotificationManager.class);
 
-        params.topMargin = dp(14);
-        root.addView(row, params);
+            manager.createNotificationChannel(channel);
+        }
 
-        return row;
+        if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(
+                        Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED) {
+
+            requestNotificationPermission();
+
+            Toast.makeText(this,
+                    "Разреши уведомления и повтори тест",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        android.app.Notification notification =
+                new NotificationCompat.Builder(this, CHANNEL)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("WhiteList Checker")
+                        .setContentText("Тестовое уведомление HyperIsland")
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setAutoCancel(true)
+                        .build();
+
+        NotificationManager manager =
+                (NotificationManager)
+                        getSystemService(NOTIFICATION_SERVICE);
+
+        manager.notify(777, notification);
+
+        Toast.makeText(this,
+                "Тестовое уведомление отправлено",
+                Toast.LENGTH_SHORT).show();
     }
 
     private void startMonitoringService(String action) {
-        Intent intent = new Intent(
-                this,
-                MonitoringService.class
-        );
-
+        Intent intent = new Intent(this, MonitoringService.class);
         intent.setAction(action);
 
         if (Build.VERSION.SDK_INT >= 26) {
             ContextCompat.startForegroundService(this, intent);
         } else {
             startService(intent);
-        }
-    }
-
-    private void updateResults() {
-
-        if (prefs == null) return;
-
-        statusText.setText(
-                prefs.getString(
-                        "state",
-                        "Готов к проверке"
-                )
-        );
-
-        googleText.setText(
-                "Google  ·  " +
-                getAvailability("google")
-        );
-
-        yandexText.setText(
-                "Яндекс  ·  " +
-                getAvailability("yandex")
-        );
-
-        maxText.setText(
-                "MAX  ·  " +
-                getAvailability("max")
-        );
-
-        vpnText.setText(
-                prefs.getString(
-                        "vpn",
-                        "VPN: неизвестно"
-                )
-        );
-
-        if (monitorSwitch != null) {
-            monitorSwitch.setChecked(
-                    prefs.getBoolean("monitoring", false)
-            );
         }
     }
 
@@ -342,12 +483,43 @@ public class MainActivity extends Activity {
                 : "Недоступен";
     }
 
+    private void updateResults() {
+        if (prefs == null || statusText == null) return;
+
+        statusText.setText(
+                prefs.getString("state", "Готов к проверке"));
+
+        googleText.setText(
+                "Google · " + getAvailability("google"));
+
+        yandexText.setText(
+                "Яндекс · " + getAvailability("yandex"));
+
+        maxText.setText(
+                "MAX · " + getAvailability("max"));
+
+        vpnText.setText(
+                prefs.getString("vpn", "VPN: неизвестно"));
+
+        if (monitorSwitch != null &&
+                monitorSwitch.isChecked() !=
+                        prefs.getBoolean("monitoring", false)) {
+            monitorSwitch.setChecked(
+                    prefs.getBoolean("monitoring", false));
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
-
         if (prefs != null && statusText != null) {
             updateResults();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(refreshRunnable);
+        super.onDestroy();
     }
 }
