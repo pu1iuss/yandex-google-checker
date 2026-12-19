@@ -1,4 +1,3 @@
-
 package com.checker.yandexgoogle;
 
 import android.app.Activity;
@@ -13,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -32,7 +32,6 @@ public class MainActivity extends Activity {
 
     private final Handler handler =
             new Handler(Looper.getMainLooper());
-
     private ConnectivityManager.NetworkCallback callback;
     private AtomicBoolean finished;
 
@@ -154,6 +153,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cardParams =
                 new LinearLayout.LayoutParams(-1, -2);
         cardParams.topMargin = dp(12);
+
         root.addView(createServiceCard("Яндекс", false),
                 cardParams);
 
@@ -187,7 +187,6 @@ public class MainActivity extends Activity {
     }
 
     private View createServiceCard(String name, boolean isGoogle) {
-
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(17), dp(18), dp(17));
