@@ -1,417 +1,353 @@
 package com.checker.yandexgoogle;
 
+import android.Manifest;
 import android.app.Activity;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
-import android.net.NetworkRequest;
-import android.graphics.Color;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.util.concurrent.atomic.AtomicBoolean;
+import androidx.core.content.ContextCompat;
+
+import com.google.android.material.color.DynamicColors;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.color.MaterialColors;
 
 public class MainActivity extends Activity {
 
-    private ConnectivityManager cm;
-    private TextView status, networkInfo;
-    private TextView googleResult, yandexResult;
-    private TextView googleDetail, yandexDetail;
-    private Button checkButton;
+    private static final String PREFS = "checker_settings";
 
-    private final Handler handler =
-            new Handler(Looper.getMainLooper());
-    private ConnectivityManager.NetworkCallback callback;
-    private AtomicBoolean finished;
+    private TextView statusText;
+    private TextView googleText;
+    private TextView yandexText;
+    private TextView maxText;
+    private TextView vpnText;
 
-    private final int BG = Color.rgb(11, 18, 32);
-    private final int CARD = Color.rgb(25, 37, 56);
-    private final int BLUE = Color.rgb(45, 120, 235);
-    private final int WHITE = Color.WHITE;
-    private final int MUTED = Color.rgb(155, 171, 195);
-    private final int GREEN = Color.rgb(46, 210, 145);
-    private final int RED = Color.rgb(255, 90, 105);
+    private MaterialSwitch monitorSwitch;
+    private SharedPreferences prefs;
+
+    private int dp(float value) {
+        return (int) (value * getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
+
+    private TextView makeText(String value, int size) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(MaterialColors.getColor(
+                this,
+                com.google.android.material.R.attr.colorOnSurface,
+                0xFFFFFFFF
+        ));
+        return text;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(savedInstanceState);
 
-        cm = (ConnectivityManager)
-                getSystemService(CONNECTIVITY_SERVICE);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
+        requestNotificationPermission();
         buildInterface();
+        updateResults();
     }
 
-    private GradientDrawable shape(int color, int radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(radius));
-        return d;
-    }
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(
+                        Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED) {
 
-    private int dp(int value) {
-        return (int) (value *
-                getResources().getDisplayMetrics().density);
-    }
-
-    private TextView text(String value, int size, int color) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        return t;
+            requestPermissions(
+                    new String[]{
+                            Manifest.permission.POST_NOTIFICATIONS
+                    },
+                    100
+            );
+        }
     }
 
     private void buildInterface() {
 
+        int surface = MaterialColors.getColor(
+                this,
+                com.google.android.material.R.attr.colorSurface,
+                0xFF121212
+        );
+
+        int primary = MaterialColors.getColor(
+                this,
+                com.google.android.material.R.attr.colorPrimary,
+                0xFFD0BCFF
+        );
+
+        int onPrimary = MaterialColors.getColor(
+                this,
+                com.google.android.material.R.attr.colorOnPrimary,
+                0xFF381E72
+        );
+
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(surface);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(22), dp(30), dp(22), dp(25));
+        root.setPadding(dp(24), dp(25), dp(24), dp(25));
 
         scroll.addView(root);
 
-        TextView brand = text("●  WHITELIST CHECKER", 14, GREEN);
-        brand.setTypeface(null, Typeface.BOLD);
-        root.addView(brand);
-
-        TextView title = text("WhiteList Checker", 28, WHITE);
+        TextView title = makeText(
+                "WhiteList Checker",
+                25
+        );
         title.setTypeface(null, Typeface.BOLD);
+        root.addView(title);
 
-        LinearLayout.LayoutParams titleParams =
+        TextView version = makeText(
+                "ALPHA · VERSION 1.2",
+                12
+        );
+        version.setAlpha(0.65f);
+
+        LinearLayout.LayoutParams versionParams =
                 new LinearLayout.LayoutParams(-1, -2);
-        titleParams.topMargin = dp(15);
-        root.addView(title, titleParams);
+        versionParams.topMargin = dp(5);
+        root.addView(version, versionParams);
 
-        TextView version = text("Версия 1.1 alpha", 13, MUTED);
-        root.addView(version);
+        View space1 = new View(this);
+        root.addView(space1,
+                new LinearLayout.LayoutParams(1, dp(65)));
 
-        TextView subtitle = text(
-                "Проверка доступности сервисов через мобильный интернет",
-                14, MUTED);
+        statusText = makeText(
+                "Готов к проверке",
+                20
+        );
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setTypeface(null, Typeface.BOLD);
+        root.addView(statusText);
 
-        LinearLayout.LayoutParams subParams =
+        TextView subtitle = makeText(
+                "Проверка через мобильную сеть",
+                13
+        );
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setAlpha(0.7f);
+
+        LinearLayout.LayoutParams subtitleParams =
                 new LinearLayout.LayoutParams(-1, -2);
-        subParams.topMargin = dp(7);
-        subParams.bottomMargin = dp(25);
-        root.addView(subtitle, subParams);
+        subtitleParams.topMargin = dp(8);
+        root.addView(subtitle, subtitleParams);
 
-        LinearLayout statusCard = new LinearLayout(this);
-        statusCard.setOrientation(LinearLayout.VERTICAL);
-        statusCard.setPadding(dp(18), dp(18), dp(18), dp(18));
-        statusCard.setBackground(shape(CARD, 20));
+        MaterialButton checkButton =
+                new MaterialButton(this);
 
-        TextView statusTitle =
-                text("СОСТОЯНИЕ ПРОВЕРКИ", 11, MUTED);
-        statusTitle.setTypeface(null, Typeface.BOLD);
-        statusCard.addView(statusTitle);
-
-        status = text("Готов к проверке", 19, WHITE);
-        status.setTypeface(null, Typeface.BOLD);
-
-        LinearLayout.LayoutParams statusParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        statusParams.topMargin = dp(12);
-        statusCard.addView(status, statusParams);
-
-        networkInfo = text(
-                "Мобильная сеть: ожидает проверки",
-                13, MUTED);
-
-        LinearLayout.LayoutParams netParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        netParams.topMargin = dp(9);
-        statusCard.addView(networkInfo, netParams);
-
-        root.addView(statusCard);
-
-        TextView servicesTitle =
-                text("ПРОВЕРКА СЕРВИСОВ", 12, MUTED);
-        servicesTitle.setTypeface(null, Typeface.BOLD);
-
-        LinearLayout.LayoutParams servicesParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        servicesParams.topMargin = dp(27);
-        servicesParams.bottomMargin = dp(12);
-        root.addView(servicesTitle, servicesParams);
-
-        root.addView(createServiceCard("Google", true));
-
-        LinearLayout.LayoutParams cardParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        cardParams.topMargin = dp(12);
-
-        root.addView(createServiceCard("Яндекс", false),
-                cardParams);
-
-        checkButton = new Button(this);
-        checkButton.setText("НАЧАТЬ ПРОВЕРКУ");
-        checkButton.setTextColor(WHITE);
-        checkButton.setTextSize(15);
-        checkButton.setTypeface(null, Typeface.BOLD);
+        checkButton.setText("ПРОВЕРИТЬ");
+        checkButton.setTextSize(17);
+        checkButton.setTextColor(onPrimary);
+        checkButton.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(primary)
+        );
+        checkButton.setCornerRadius(dp(100));
+        checkButton.setInsetTop(0);
+        checkButton.setInsetBottom(0);
         checkButton.setAllCaps(false);
-        checkButton.setBackground(shape(BLUE, 16));
-        checkButton.setPadding(dp(10), dp(17), dp(10), dp(17));
 
         LinearLayout.LayoutParams buttonParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        buttonParams.topMargin = dp(25);
+                new LinearLayout.LayoutParams(
+                        dp(164),
+                        dp(164)
+                );
+
+        buttonParams.gravity = Gravity.CENTER;
+        buttonParams.topMargin = dp(35);
+        buttonParams.bottomMargin = dp(35);
+
         root.addView(checkButton, buttonParams);
 
-        TextView footer = text(
-                "Проверка выполняется только через мобильную сеть.",
-                12, MUTED);
-        footer.setGravity(Gravity.CENTER);
+        checkButton.setOnClickListener(v -> {
+            statusText.setText("Проверяем сервисы...");
+            startMonitoringService(
+                    MonitoringService.ACTION_CHECK_NOW
+            );
+        });
 
-        LinearLayout.LayoutParams footerParams =
+        TextView resultsTitle = makeText(
+                "РЕЗУЛЬТАТЫ",
+                13
+        );
+        resultsTitle.setTypeface(null, Typeface.BOLD);
+        root.addView(resultsTitle);
+
+        googleText = addResult(root, "Google");
+        yandexText = addResult(root, "Яндекс");
+        maxText = addResult(root, "MAX");
+
+        vpnText = makeText(
+                "VPN: неизвестно",
+                14
+        );
+
+        LinearLayout.LayoutParams vpnParams =
                 new LinearLayout.LayoutParams(-1, -2);
-        footerParams.topMargin = dp(18);
-        root.addView(footer, footerParams);
+        vpnParams.topMargin = dp(18);
+        root.addView(vpnText, vpnParams);
+
+        View divider = new View(this);
+        divider.setBackgroundColor(
+                MaterialColors.getColor(
+                        this,
+                        com.google.android.material.R.attr.colorOutlineVariant,
+                        0xFF555555
+                )
+        );
+
+        LinearLayout.LayoutParams dividerParams =
+                new LinearLayout.LayoutParams(-1, dp(1));
+        dividerParams.topMargin = dp(25);
+        dividerParams.bottomMargin = dp(20);
+        root.addView(divider, dividerParams);
+
+        monitorSwitch = new MaterialSwitch(this);
+        monitorSwitch.setText(
+                "Автоматический мониторинг"
+        );
+        monitorSwitch.setTextSize(15);
+
+        root.addView(monitorSwitch);
+
+        TextView interval = makeText(
+                "Проверка каждые 5 минут и при разблокировке",
+                12
+        );
+        interval.setAlpha(0.7f);
+
+        LinearLayout.LayoutParams intervalParams =
+                new LinearLayout.LayoutParams(-1, -2);
+        intervalParams.topMargin = dp(7);
+        root.addView(interval, intervalParams);
+
+        monitorSwitch.setChecked(
+                prefs.getBoolean("monitoring", false)
+        );
+
+        monitorSwitch.setOnCheckedChangeListener(
+                (button, enabled) -> {
+                    if (enabled) {
+                        startMonitoringService(
+                                MonitoringService.ACTION_ENABLE
+                        );
+                    } else {
+                        startMonitoringService(
+                                MonitoringService.ACTION_DISABLE
+                        );
+                    }
+                }
+        );
 
         setContentView(scroll);
-
-        checkButton.setOnClickListener(v -> startCheck());
     }
 
-    private View createServiceCard(String name, boolean isGoogle) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(18), dp(17), dp(18), dp(17));
-        card.setBackground(shape(CARD, 18));
+    private TextView addResult(
+            LinearLayout root,
+            String name
+    ) {
+        TextView row = makeText(
+                name + "  ·  Не проверен",
+                15
+        );
 
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView icon = text(
-                isGoogle ? "G" : "Я",
-                23, isGoogle ? BLUE : RED);
-        icon.setTypeface(null, Typeface.BOLD);
-
-        LinearLayout.LayoutParams iconParams =
-                new LinearLayout.LayoutParams(dp(35), -2);
-        row.addView(icon, iconParams);
-
-        TextView serviceName = text(name, 19, WHITE);
-        serviceName.setTypeface(null, Typeface.BOLD);
-        row.addView(serviceName);
-
-        card.addView(row);
-
-        TextView result = text("Не проверен", 16, MUTED);
-        result.setTypeface(null, Typeface.BOLD);
-
-        LinearLayout.LayoutParams resultParams =
+        LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, -2);
-        resultParams.topMargin = dp(14);
-        card.addView(result, resultParams);
 
-        TextView detail = text(
-                "Ожидает проверки",
-                12, MUTED);
+        params.topMargin = dp(14);
+        root.addView(row, params);
 
-        LinearLayout.LayoutParams detailParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(5);
-        card.addView(detail, detailParams);
+        return row;
+    }
 
-        if (isGoogle) {
-            googleResult = result;
-            googleDetail = detail;
+    private void startMonitoringService(String action) {
+        Intent intent = new Intent(
+                this,
+                MonitoringService.class
+        );
+
+        intent.setAction(action);
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            ContextCompat.startForegroundService(this, intent);
         } else {
-            yandexResult = result;
-            yandexDetail = detail;
-        }
-
-        return card;
-    }
-
-    private boolean isVpnActive() {
-        for (Network n : cm.getAllNetworks()) {
-            NetworkCapabilities caps =
-                    cm.getNetworkCapabilities(n);
-
-            if (caps != null &&
-                    caps.hasTransport(
-                            NetworkCapabilities.TRANSPORT_VPN)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void startCheck() {
-
-        if (isVpnActive()) {
-            status.setText("VPN обнаружен!");
-            networkInfo.setText(
-                    "Отключи VPN перед проверкой.");
-            return;
-        }
-
-        status.setText("Ищем мобильную сеть...");
-        networkInfo.setText("Ожидание подключения 4G / 5G");
-
-        googleResult.setText("Ожидание...");
-        yandexResult.setText("Ожидание...");
-        googleDetail.setText("Подключение...");
-        yandexDetail.setText("Подключение...");
-
-        checkButton.setEnabled(false);
-
-        finished = new AtomicBoolean(false);
-
-        NetworkRequest request =
-                new NetworkRequest.Builder()
-                        .addTransportType(
-                                NetworkCapabilities.TRANSPORT_CELLULAR)
-                        .build();
-
-        callback = new ConnectivityManager.NetworkCallback() {
-
-            @Override
-            public void onAvailable(Network network) {
-
-                if (!finished.compareAndSet(false, true))
-                    return;
-
-                handler.removeCallbacksAndMessages(null);
-
-                if (isVpnActive()) {
-                    finishUI(false, false, "VPN обнаружен!");
-                    unregister();
-                    return;
-                }
-
-                runOnUiThread(() -> {
-                    status.setText("Выполняется проверка...");
-                    networkInfo.setText(
-                            "Мобильная сеть подключена");
-                });
-
-                new Thread(() -> {
-
-                    boolean g = checkSite(
-                            network,
-                            "https://www.google.com/generate_204");
-
-                    boolean y = checkSite(
-                            network,
-                            "https://ya.ru/");
-
-                    runOnUiThread(() -> {
-                        finishUI(g, y, "Проверка завершена");
-                        networkInfo.setText(
-                                "Результат получен через мобильную сеть");
-                    });
-
-                    unregister();
-
-                }).start();
-            }
-
-            @Override
-            public void onUnavailable() {
-                if (!finished.compareAndSet(false, true))
-                    return;
-
-                finishUI(false, false,
-                        "Мобильная сеть недоступна");
-                unregister();
-            }
-        };
-
-        try {
-            cm.requestNetwork(request, callback, 15000);
-        } catch (Exception e) {
-            finished.set(true);
-            finishUI(false, false,
-                    "Не удалось запросить мобильную сеть");
-            unregister();
-            return;
-        }
-
-        handler.postDelayed(() -> {
-            if (finished.compareAndSet(false, true)) {
-                finishUI(false, false,
-                        "Время ожидания истекло");
-                unregister();
-            }
-        }, 17000);
-    }
-
-    private boolean checkSite(Network network, String address) {
-
-        HttpURLConnection connection = null;
-
-        try {
-            URL url = new URL(address);
-            connection = (HttpURLConnection)
-                    network.openConnection(url);
-
-            connection.setConnectTimeout(10000);
-            connection.setReadTimeout(10000);
-            connection.setRequestMethod("GET");
-            connection.setInstanceFollowRedirects(true);
-
-            int code = connection.getResponseCode();
-
-            return code >= 200 && code < 400;
-
-        } catch (Exception e) {
-            return false;
-        } finally {
-            if (connection != null)
-                connection.disconnect();
+            startService(intent);
         }
     }
 
-    private void finishUI(boolean google, boolean yandex,
-                          String message) {
+    private void updateResults() {
 
-        status.setText(message);
+        if (prefs == null) return;
 
-        googleResult.setText(
-                google ? "● ДОСТУПЕН" : "● НЕДОСТУПЕН");
+        statusText.setText(
+                prefs.getString(
+                        "state",
+                        "Готов к проверке"
+                )
+        );
 
-        googleResult.setTextColor(google ? GREEN : RED);
+        googleText.setText(
+                "Google  ·  " +
+                getAvailability("google")
+        );
 
-        yandexResult.setText(
-                yandex ? "● ДОСТУПЕН" : "● НЕДОСТУПЕН");
+        yandexText.setText(
+                "Яндекс  ·  " +
+                getAvailability("yandex")
+        );
 
-        yandexResult.setTextColor(yandex ? GREEN : RED);
+        maxText.setText(
+                "MAX  ·  " +
+                getAvailability("max")
+        );
 
-        googleDetail.setText("Проверка Google завершена");
-        yandexDetail.setText("Проверка Яндекса завершена");
+        vpnText.setText(
+                prefs.getString(
+                        "vpn",
+                        "VPN: неизвестно"
+                )
+        );
 
-        checkButton.setEnabled(true);
+        if (monitorSwitch != null) {
+            monitorSwitch.setChecked(
+                    prefs.getBoolean("monitoring", false)
+            );
+        }
     }
 
-    private void unregister() {
-        if (callback != null) {
-            try {
-                cm.unregisterNetworkCallback(callback);
-            } catch (Exception ignored) {}
-            callback = null;
+    private String getAvailability(String key) {
+        if (!prefs.contains(key)) {
+            return "Не проверен";
         }
+
+        return prefs.getBoolean(key, false)
+                ? "Доступен"
+                : "Недоступен";
     }
 
     @Override
-    protected void onDestroy() {
-        handler.removeCallbacksAndMessages(null);
-        unregister();
-        super.onDestroy();
+    protected void onResume() {
+        super.onResume();
+
+        if (prefs != null && statusText != null) {
+            updateResults();
+        }
     }
 }
