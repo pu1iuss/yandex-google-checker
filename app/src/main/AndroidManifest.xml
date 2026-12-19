@@ -1,15 +1,14 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
     <application
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:label="Проверка интернета"
+        android:label="WhiteList Checker 1.1 alpha"
         android:usesCleartextTraffic="false">
 
         <activity
@@ -22,7 +21,5 @@
             </intent-filter>
 
         </activity>
-
     </application>
-
 </manifest>
