@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -44,13 +45,15 @@ public class MonitoringService extends Service {
     private static final String MONITOR_CHANNEL =
             "monitoring_channel";
 
+    // Новый ID канала, чтобы Android создал канал с новыми настройками звука.
     private static final String ALERT_CHANNEL =
-            "alert_channel";
+            "alert_channel_v15";
 
     private static final int ONGOING_ID = 101;
     private static final int ALERT_ID = 102;
 
-    private static final long INTERVAL = 5 * 60 * 1000L;
+    private static final long DEFAULT_INTERVAL =
+            5 * 60 * 1000L;
 
     private final Handler handler =
             new Handler(Looper.getMainLooper());
@@ -75,7 +78,9 @@ public class MonitoringService extends Service {
             }
 
             runCheck();
-            handler.postDelayed(this, INTERVAL);
+
+            // Интервал читается заново при каждом запуске.
+            handler.postDelayed(this, getIntervalMillis());
         }
     };
 
@@ -133,7 +138,10 @@ public class MonitoringService extends Service {
 
             runCheck();
 
-            handler.postDelayed(periodicCheck, INTERVAL);
+            handler.postDelayed(
+                    periodicCheck,
+                    getIntervalMillis()
+            );
 
         } else if (ACTION_CHECK_NOW.equals(action)) {
 
@@ -143,6 +151,24 @@ public class MonitoringService extends Service {
         }
 
         return START_STICKY;
+    }
+
+    private long getIntervalMillis() {
+
+        int minutes = prefs.getInt(
+                "interval_minutes",
+                5
+        );
+
+        if (minutes < 1) {
+            minutes = 1;
+        }
+
+        if (minutes > 1440) {
+            minutes = 1440;
+        }
+
+        return minutes * 60 * 1000L;
     }
 
     private void registerUnlockReceiver() {
@@ -155,6 +181,7 @@ public class MonitoringService extends Service {
                     Context context,
                     Intent intent
             ) {
+
                 if (Intent.ACTION_USER_PRESENT.equals(
                         intent.getAction()
                 )) {
@@ -233,7 +260,11 @@ public class MonitoringService extends Service {
                         NetworkCapabilities.NET_CAPABILITY_INTERNET
                 );
 
-                if (cellular && internet) {
+                boolean validated = caps.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_VALIDATED
+                );
+
+                if (cellular && internet && validated) {
                     return network;
                 }
             }
@@ -266,7 +297,7 @@ public class MonitoringService extends Service {
                             )
                             .putString(
                                     "state",
-                                    "Проверка пропущена: VPN"
+                                    "Отключите VPN для проверки"
                             )
                             .apply();
 
@@ -277,14 +308,19 @@ public class MonitoringService extends Service {
 
                 if (network == null) {
 
-                    saveResult(
-                            false,
-                            false,
-                            false,
-                            "Мобильная сеть недоступна",
-                            "VPN не обнаружен"
-                    );
+                    prefs.edit()
+                            .putString(
+                                    "vpn",
+                                    "VPN не обнаружен"
+                            )
+                            .putString(
+                                    "state",
+                                    "Мобильная сеть недоступна"
+                            )
+                            .apply();
 
+                    // Не записываем ложные результаты и не отправляем
+                    // уведомление о якобы изменившемся состоянии.
                     return;
                 }
 
@@ -356,7 +392,7 @@ public class MonitoringService extends Service {
 
             connection.setRequestProperty(
                     "User-Agent",
-                    "WhiteListChecker/1.3"
+                    "WhiteListChecker/1.5"
             );
 
             int code = connection.getResponseCode();
@@ -474,12 +510,19 @@ public class MonitoringService extends Service {
                 new NotificationChannel(
                         ALERT_CHANNEL,
                         "Изменения состояния сети",
-                        NotificationManager.IMPORTANCE_DEFAULT
+                        NotificationManager.IMPORTANCE_HIGH
                 );
 
         alerts.setDescription(
-                "Уведомления об изменении доступности сервисов"
+                "Звуковые и вибрационные уведомления об изменении состояния сети"
         );
+
+        alerts.enableVibration(true);
+        alerts.setVibrationPattern(
+                new long[]{0, 300, 150, 300}
+        );
+
+        alerts.enableLights(true);
 
         manager.createNotificationChannel(monitor);
         manager.createNotificationChannel(alerts);
@@ -497,6 +540,11 @@ public class MonitoringService extends Service {
                         PendingIntent.FLAG_IMMUTABLE
         );
 
+        int minutes = prefs.getInt(
+                "interval_minutes",
+                5
+        );
+
         return new NotificationCompat.Builder(
                 this,
                 MONITOR_CHANNEL
@@ -505,7 +553,8 @@ public class MonitoringService extends Service {
                 .setContentTitle("WhiteList Checker Alpha")
                 .setContentText(
                         prefs.getBoolean("monitoring", false)
-                                ? "Автопроверка активна · 5 минут"
+                                ? "Автопроверка активна · " +
+                                  minutes + " мин."
                                 : "Выполняется проверка"
                 )
                 .setContentIntent(pending)
@@ -530,7 +579,10 @@ public class MonitoringService extends Service {
 
         } else {
 
-            startForeground(ONGOING_ID, notification);
+            startForeground(
+                    ONGOING_ID,
+                    notification
+            );
         }
     }
 
@@ -573,14 +625,18 @@ public class MonitoringService extends Service {
                 .setContentIntent(pending)
                 .setAutoCancel(true)
                 .setPriority(
-                        NotificationCompat.PRIORITY_DEFAULT
+                        NotificationCompat.PRIORITY_HIGH
+                )
+                .setDefaults(
+                        NotificationCompat.DEFAULT_SOUND |
+                        NotificationCompat.DEFAULT_VIBRATE
                 )
                 .build();
 
         if (Build.VERSION.SDK_INT < 33 ||
                 checkSelfPermission(
                         android.Manifest.permission.POST_NOTIFICATIONS
-                ) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                ) == PackageManager.PERMISSION_GRANTED) {
 
             NotificationManagerCompat.from(this).notify(
                     ALERT_ID,
