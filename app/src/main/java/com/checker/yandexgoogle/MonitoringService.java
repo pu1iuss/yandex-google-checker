@@ -45,15 +45,11 @@ public class MonitoringService extends Service {
     private static final String MONITOR_CHANNEL =
             "monitoring_channel";
 
-    // Новый ID канала, чтобы Android создал канал с новыми настройками звука.
     private static final String ALERT_CHANNEL =
             "alert_channel_v15";
 
     private static final int ONGOING_ID = 101;
     private static final int ALERT_ID = 102;
-
-    private static final long DEFAULT_INTERVAL =
-            5 * 60 * 1000L;
 
     private final Handler handler =
             new Handler(Looper.getMainLooper());
@@ -79,7 +75,6 @@ public class MonitoringService extends Service {
 
             runCheck();
 
-            // Интервал читается заново при каждом запуске.
             handler.postDelayed(this, getIntervalMillis());
         }
     };
@@ -169,6 +164,40 @@ public class MonitoringService extends Service {
         }
 
         return minutes * 60 * 1000L;
+    }
+
+    /**
+     * PendingIntent для кнопки «Проверить».
+     */
+    private PendingIntent getCheckNowPendingIntent() {
+
+        Intent intent = new Intent(
+                this,
+                MonitoringService.class
+        );
+
+        intent.setAction(ACTION_CHECK_NOW);
+
+        int flags =
+                PendingIntent.FLAG_UPDATE_CURRENT |
+                PendingIntent.FLAG_IMMUTABLE;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
+            return PendingIntent.getForegroundService(
+                    this,
+                    103,
+                    intent,
+                    flags
+            );
+        }
+
+        return PendingIntent.getService(
+                this,
+                103,
+                intent,
+                flags
+        );
     }
 
     private void registerUnlockReceiver() {
@@ -319,8 +348,6 @@ public class MonitoringService extends Service {
                             )
                             .apply();
 
-                    // Не записываем ложные результаты и не отправляем
-                    // уведомление о якобы изменившемся состоянии.
                     return;
                 }
 
@@ -392,7 +419,7 @@ public class MonitoringService extends Service {
 
             connection.setRequestProperty(
                     "User-Agent",
-                    "WhiteListChecker/1.5"
+                    "WhiteListChecker/1.6"
             );
 
             int code = connection.getResponseCode();
@@ -558,6 +585,11 @@ public class MonitoringService extends Service {
                                 : "Выполняется проверка"
                 )
                 .setContentIntent(pending)
+                .addAction(
+                        android.R.drawable.ic_menu_search,
+                        "Проверить",
+                        getCheckNowPendingIntent()
+                )
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -623,6 +655,11 @@ public class MonitoringService extends Service {
                                 )
                 )
                 .setContentIntent(pending)
+                .addAction(
+                        android.R.drawable.ic_menu_search,
+                        "Проверить",
+                        getCheckNowPendingIntent()
+                )
                 .setAutoCancel(true)
                 .setPriority(
                         NotificationCompat.PRIORITY_HIGH
