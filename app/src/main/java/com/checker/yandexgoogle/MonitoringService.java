@@ -41,12 +41,8 @@ public class MonitoringService extends Service {
             "com.checker.yandexgoogle.CHECK_NOW";
 
     private static final String PREFS = "checker_settings";
-
-    private static final String MONITOR_CHANNEL =
-            "monitoring_channel";
-
-    private static final String ALERT_CHANNEL =
-            "alert_channel_v15";
+    private static final String MONITOR_CHANNEL = "monitoring_channel";
+    private static final String ALERT_CHANNEL = "alert_channel_v16";
 
     private static final int ONGOING_ID = 101;
     private static final int ALERT_ID = 102;
@@ -59,22 +55,18 @@ public class MonitoringService extends Service {
 
     private SharedPreferences prefs;
     private ConnectivityManager cm;
-
     private BroadcastReceiver unlockReceiver;
-
     private boolean receiverRegistered = false;
     private volatile boolean oneShot = false;
 
     private final Runnable periodicCheck = new Runnable() {
         @Override
         public void run() {
-
             if (!prefs.getBoolean("monitoring", false)) {
                 return;
             }
 
             runCheck();
-
             handler.postDelayed(this, getIntervalMillis());
         }
     };
@@ -97,13 +89,11 @@ public class MonitoringService extends Service {
             int flags,
             int startId
     ) {
-
         String action = intent == null
                 ? ACTION_ENABLE
                 : intent.getAction();
 
         if (ACTION_DISABLE.equals(action)) {
-
             prefs.edit()
                     .putBoolean("monitoring", false)
                     .apply();
@@ -120,17 +110,14 @@ public class MonitoringService extends Service {
         startForegroundNotification();
 
         if (ACTION_ENABLE.equals(action)) {
-
             prefs.edit()
                     .putBoolean("monitoring", true)
                     .apply();
 
             oneShot = false;
-
             registerUnlockReceiver();
 
             handler.removeCallbacks(periodicCheck);
-
             runCheck();
 
             handler.postDelayed(
@@ -139,9 +126,7 @@ public class MonitoringService extends Service {
             );
 
         } else if (ACTION_CHECK_NOW.equals(action)) {
-
             oneShot = !prefs.getBoolean("monitoring", false);
-
             runCheck();
         }
 
@@ -149,68 +134,20 @@ public class MonitoringService extends Service {
     }
 
     private long getIntervalMillis() {
+        int minutes = prefs.getInt("interval_minutes", 5);
 
-        int minutes = prefs.getInt(
-                "interval_minutes",
-                5
-        );
-
-        if (minutes < 1) {
-            minutes = 1;
-        }
-
-        if (minutes > 1440) {
-            minutes = 1440;
-        }
+        if (minutes < 1) minutes = 1;
+        if (minutes > 1440) minutes = 1440;
 
         return minutes * 60 * 1000L;
     }
 
-    /**
-     * PendingIntent для кнопки «Проверить».
-     */
-    private PendingIntent getCheckNowPendingIntent() {
-
-        Intent intent = new Intent(
-                this,
-                MonitoringService.class
-        );
-
-        intent.setAction(ACTION_CHECK_NOW);
-
-        int flags =
-                PendingIntent.FLAG_UPDATE_CURRENT |
-                PendingIntent.FLAG_IMMUTABLE;
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
-            return PendingIntent.getForegroundService(
-                    this,
-                    103,
-                    intent,
-                    flags
-            );
-        }
-
-        return PendingIntent.getService(
-                this,
-                103,
-                intent,
-                flags
-        );
-    }
-
     private void registerUnlockReceiver() {
-
         if (receiverRegistered) return;
 
         unlockReceiver = new BroadcastReceiver() {
             @Override
-            public void onReceive(
-                    Context context,
-                    Intent intent
-            ) {
-
+            public void onReceive(Context context, Intent intent) {
                 if (Intent.ACTION_USER_PRESENT.equals(
                         intent.getAction()
                 )) {
@@ -234,7 +171,6 @@ public class MonitoringService extends Service {
     }
 
     private void unregisterUnlockReceiver() {
-
         if (!receiverRegistered) return;
 
         try {
@@ -247,12 +183,10 @@ public class MonitoringService extends Service {
     }
 
     private boolean isVpnActive() {
-
         if (cm == null) return false;
 
         try {
             for (Network network : cm.getAllNetworks()) {
-
                 NetworkCapabilities caps =
                         cm.getNetworkCapabilities(network);
 
@@ -270,12 +204,10 @@ public class MonitoringService extends Service {
     }
 
     private Network findCellularNetwork() {
-
         if (cm == null) return null;
 
         try {
             for (Network network : cm.getAllNetworks()) {
-
                 NetworkCapabilities caps =
                         cm.getNetworkCapabilities(network);
 
@@ -304,7 +236,6 @@ public class MonitoringService extends Service {
     }
 
     private void runCheck() {
-
         if (!checking.compareAndSet(false, true)) {
             return;
         }
@@ -313,12 +244,11 @@ public class MonitoringService extends Service {
                 .putString("state", "Проверка...")
                 .apply();
 
+        updateOngoingNotification();
+
         new Thread(() -> {
-
             try {
-
                 if (isVpnActive()) {
-
                     prefs.edit()
                             .putString(
                                     "vpn",
@@ -336,7 +266,6 @@ public class MonitoringService extends Service {
                 Network network = findCellularNetwork();
 
                 if (network == null) {
-
                     prefs.edit()
                             .putString(
                                     "vpn",
@@ -381,31 +310,20 @@ public class MonitoringService extends Service {
                 );
 
             } catch (Exception e) {
-
                 prefs.edit()
-                        .putString(
-                                "state",
-                                "Ошибка проверки"
-                        )
+                        .putString("state", "Ошибка проверки")
                         .apply();
 
             } finally {
-
                 finishCheck();
             }
-
         }).start();
     }
 
-    private boolean checkSite(
-            Network network,
-            String address
-    ) {
-
+    private boolean checkSite(Network network, String address) {
         HttpURLConnection connection = null;
 
         try {
-
             URL url = new URL(address);
 
             connection = (HttpURLConnection)
@@ -427,11 +345,9 @@ public class MonitoringService extends Service {
             return code >= 200 && code < 400;
 
         } catch (Exception e) {
-
             return false;
 
         } finally {
-
             if (connection != null) {
                 connection.disconnect();
             }
@@ -443,7 +359,6 @@ public class MonitoringService extends Service {
             boolean yandex,
             boolean max
     ) {
-
         if (google && yandex && max) {
             return "Белые списки выключены";
         }
@@ -470,11 +385,7 @@ public class MonitoringService extends Service {
             String state,
             String vpn
     ) {
-
-        String previous = prefs.getString(
-                "last_state",
-                ""
-        );
+        String previous = prefs.getString("last_state", "");
 
         prefs.edit()
                 .putBoolean("google", google)
@@ -482,16 +393,11 @@ public class MonitoringService extends Service {
                 .putBoolean("max", max)
                 .putString("state", state)
                 .putString("vpn", vpn)
-                .putLong(
-                        "last_check",
-                        System.currentTimeMillis()
-                )
+                .putLong("last_check", System.currentTimeMillis())
                 .putString("last_state", state)
                 .apply();
 
-        if (!previous.isEmpty() &&
-                !previous.equals(state)) {
-
+        if (!previous.isEmpty() && !previous.equals(state)) {
             sendStateNotification(state);
         }
 
@@ -499,24 +405,36 @@ public class MonitoringService extends Service {
     }
 
     private void finishCheck() {
-
         handler.post(() -> {
-
             checking.set(false);
-
             updateOngoingNotification();
 
             if (oneShot &&
                     !prefs.getBoolean("monitoring", false)) {
-
                 stopForeground(true);
                 stopSelf();
             }
         });
     }
 
-    private void createNotificationChannels() {
+    private PendingIntent checkPendingIntent() {
+        Intent checkIntent = new Intent(
+                this,
+                MonitoringService.class
+        );
 
+        checkIntent.setAction(ACTION_CHECK_NOW);
+
+        return PendingIntent.getService(
+                this,
+                3,
+                checkIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT |
+                        PendingIntent.FLAG_IMMUTABLE
+        );
+    }
+
+    private void createNotificationChannels() {
         if (Build.VERSION.SDK_INT < 26) return;
 
         NotificationManager manager =
@@ -530,7 +448,7 @@ public class MonitoringService extends Service {
                 );
 
         monitor.setDescription(
-                "Показывает, что WhiteList Checker работает"
+                "Работа WhiteList Checker"
         );
 
         NotificationChannel alerts =
@@ -541,7 +459,7 @@ public class MonitoringService extends Service {
                 );
 
         alerts.setDescription(
-                "Звуковые и вибрационные уведомления об изменении состояния сети"
+                "Уведомления об изменении состояния сети"
         );
 
         alerts.enableVibration(true);
@@ -549,17 +467,14 @@ public class MonitoringService extends Service {
                 new long[]{0, 300, 150, 300}
         );
 
-        alerts.enableLights(true);
-
         manager.createNotificationChannel(monitor);
         manager.createNotificationChannel(alerts);
     }
 
     private Notification buildOngoingNotification() {
-
         Intent intent = new Intent(this, MainActivity.class);
 
-        PendingIntent pending = PendingIntent.getActivity(
+        PendingIntent openApp = PendingIntent.getActivity(
                 this,
                 1,
                 intent,
@@ -567,10 +482,7 @@ public class MonitoringService extends Service {
                         PendingIntent.FLAG_IMMUTABLE
         );
 
-        int minutes = prefs.getInt(
-                "interval_minutes",
-                5
-        );
+        int minutes = prefs.getInt("interval_minutes", 5);
 
         return new NotificationCompat.Builder(
                 this,
@@ -580,15 +492,21 @@ public class MonitoringService extends Service {
                 .setContentTitle("WhiteList Checker Alpha")
                 .setContentText(
                         prefs.getBoolean("monitoring", false)
-                                ? "Автопроверка активна · " +
-                                  minutes + " мин."
-                                : "Выполняется проверка"
+                                ? prefs.getString(
+                                        "state",
+                                        "Автопроверка активна · " +
+                                                minutes + " мин."
+                                )
+                                : prefs.getString(
+                                        "state",
+                                        "Выполняется проверка"
+                                )
                 )
-                .setContentIntent(pending)
+                .setContentIntent(openApp)
                 .addAction(
-                        android.R.drawable.ic_menu_search,
+                        android.R.drawable.ic_popup_sync,
                         "Проверить",
-                        getCheckNowPendingIntent()
+                        checkPendingIntent()
                 )
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -597,29 +515,21 @@ public class MonitoringService extends Service {
     }
 
     private void startForegroundNotification() {
-
         Notification notification =
                 buildOngoingNotification();
 
         if (Build.VERSION.SDK_INT >= 34) {
-
             startForeground(
                     ONGOING_ID,
                     notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             );
-
         } else {
-
-            startForeground(
-                    ONGOING_ID,
-                    notification
-            );
+            startForeground(ONGOING_ID, notification);
         }
     }
 
     private void updateOngoingNotification() {
-
         NotificationManagerCompat.from(this).notify(
                 ONGOING_ID,
                 buildOngoingNotification()
@@ -627,7 +537,6 @@ public class MonitoringService extends Service {
     }
 
     private void sendStateNotification(String state) {
-
         Intent intent = new Intent(this, MainActivity.class);
 
         PendingIntent pending = PendingIntent.getActivity(
@@ -656,18 +565,12 @@ public class MonitoringService extends Service {
                 )
                 .setContentIntent(pending)
                 .addAction(
-                        android.R.drawable.ic_menu_search,
+                        android.R.drawable.ic_popup_sync,
                         "Проверить",
-                        getCheckNowPendingIntent()
+                        checkPendingIntent()
                 )
                 .setAutoCancel(true)
-                .setPriority(
-                        NotificationCompat.PRIORITY_HIGH
-                )
-                .setDefaults(
-                        NotificationCompat.DEFAULT_SOUND |
-                        NotificationCompat.DEFAULT_VIBRATE
-                )
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build();
 
         if (Build.VERSION.SDK_INT < 33 ||
@@ -684,10 +587,8 @@ public class MonitoringService extends Service {
 
     @Override
     public void onDestroy() {
-
         handler.removeCallbacksAndMessages(null);
         unregisterUnlockReceiver();
-
         super.onDestroy();
     }
 
