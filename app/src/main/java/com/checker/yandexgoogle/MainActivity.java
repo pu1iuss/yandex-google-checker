@@ -1,4 +1,3 @@
-
 package com.checker.yandexgoogle;
 
 import android.Manifest;
@@ -142,22 +141,45 @@ public class MainActivity extends Activity {
         return prefs.getInt("accent_color", ACCENT_COLORS[0]);
     }
 
+    private int blendColors(int base, int overlay, float amount) {
+        float inverse = 1f - amount;
+
+        return Color.rgb(
+                Math.round(Color.red(base) * inverse
+                        + Color.red(overlay) * amount),
+                Math.round(Color.green(base) * inverse
+                        + Color.green(overlay) * amount),
+                Math.round(Color.blue(base) * inverse
+                        + Color.blue(overlay) * amount)
+        );
+    }
+
     private int backgroundColor() {
-        return darkMode()
-                ? Color.rgb(17, 18, 23)
-                : Color.rgb(246, 247, 251);
+        int base = darkMode()
+                ? Color.rgb(18, 19, 25)
+                : Color.rgb(247, 247, 251);
+
+        return blendColors(
+                base,
+                accent(),
+                darkMode() ? 0.055f : 0.045f
+        );
     }
 
     private int surfaceColor() {
-        return darkMode()
-                ? Color.rgb(27, 29, 37)
-                : Color.WHITE;
+        int base = darkMode()
+                ? Color.rgb(29, 30, 38)
+                : Color.rgb(255, 255, 255);
+
+        return blendColors(base, accent(), 0.035f);
     }
 
     private int surfaceAltColor() {
-        return darkMode()
-                ? Color.rgb(36, 38, 47)
-                : Color.rgb(237, 239, 246);
+        int base = darkMode()
+                ? Color.rgb(40, 41, 51)
+                : Color.rgb(239, 239, 247);
+
+        return blendColors(base, accent(), 0.075f);
     }
 
     private int foregroundColor() {
@@ -275,9 +297,10 @@ public class MainActivity extends Activity {
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(backgroundColor());
+        shell.setBackgroundColor(surfaceColor());
 
         FrameLayout content = new FrameLayout(this);
+        content.setBackgroundColor(backgroundColor());
 
         shell.addView(
                 content,
@@ -293,6 +316,15 @@ public class MainActivity extends Activity {
 
         navigation.setBackgroundColor(surfaceColor());
         navigation.setElevation(dp(8));
+        navigation.setItemActiveIndicatorEnabled(true);
+        navigation.setItemActiveIndicatorColor(
+                ColorStateList.valueOf(
+                        withAlpha(accent(), darkMode() ? 82 : 48)
+                )
+        );
+        navigation.setItemRippleColor(
+                ColorStateList.valueOf(withAlpha(accent(), 28))
+        );
 
         ColorStateList navigationTint =
                 new ColorStateList(
@@ -352,6 +384,10 @@ public class MainActivity extends Activity {
 
         clearScreenReferences();
 
+        View oldView = container.getChildAt(0);
+        if (oldView != null) {
+            oldView.animate().cancel();
+        }
         container.removeAllViews();
 
         LinearLayout column = new LinearLayout(this);
@@ -391,6 +427,14 @@ public class MainActivity extends Activity {
         } else {
             buildSettingsScreen(column);
         }
+
+        scroll.setAlpha(0f);
+        scroll.setTranslationY(dp(8));
+        scroll.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(190)
+                .start();
 
         updateResults();
     }
@@ -752,7 +796,7 @@ public class MainActivity extends Activity {
 
         root.addView(monitorCard);
 
-        TextView version = text("VERSION 1.5", 10, true);
+        TextView version = text("VERSION " + getAppVersionName(), 10, true);
         version.setTextColor(secondaryColor());
         version.setGravity(Gravity.CENTER);
 
@@ -1406,10 +1450,94 @@ public class MainActivity extends Activity {
 
         root.addView(islandCard);
 
+        gap(root, 16);
+
+        MaterialCardView channelsCard = card();
+        LinearLayout channels = cardContent(channelsCard);
+
+        channels.addView(text("Наши каналы", 16, true));
+        gap(channels, 10);
+
+        MaterialButton maxChannelButton =
+                button("Наш канал в MAX", false);
+
+        channels.addView(
+                maxChannelButton,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(46)
+                )
+        );
+
+        maxChannelButton.setOnClickListener(v -> openExternalLink(
+                "https://max.ru/join/7_jaRLsG8Po7S8WsbRnnUyDz4-uS2ThCpy5squf3bS8"
+        ));
+
+        gap(channels, 8);
+
+        MaterialButton telegramChannelButton =
+                button("Наш канал в Telegram", false);
+
+        channels.addView(
+                telegramChannelButton,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(46)
+                )
+        );
+
+        telegramChannelButton.setOnClickListener(v -> openExternalLink(
+                "https://t.me/pu1iusschecker"
+        ));
+
+        root.addView(channelsCard);
+
+        gap(root, 16);
+
+        MaterialCardView historyCard = card();
+        LinearLayout history = cardContent(historyCard);
+
+        LinearLayout historyRow = makeRow();
+        LinearLayout historyLabels = makeColumn();
+
+        historyLabels.addView(
+                text("История изменений", 15, true)
+        );
+
+        TextView historyHint = text(
+                "Все обновления WhiteList Checker Alpha",
+                12,
+                false
+        );
+
+        historyHint.setTextColor(secondaryColor());
+        historyLabels.addView(historyHint);
+
+        historyRow.addView(
+                historyLabels,
+                new LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        1f
+                )
+        );
+
+        TextView historyArrow = text("›", 27, false);
+        historyArrow.setTextColor(secondaryColor());
+        historyRow.addView(historyArrow);
+
+        history.addView(historyRow);
+
+        historyCard.setClickable(true);
+        historyCard.setFocusable(true);
+        historyCard.setOnClickListener(v -> showChangelog());
+
+        root.addView(historyCard);
+
         gap(root, 14);
 
         TextView version = text(
-                "WhiteList Checker Alpha · 1.5",
+                "WhiteList Checker Alpha · " + getAppVersionName(),
                 11,
                 false
         );
@@ -1424,6 +1552,141 @@ public class MainActivity extends Activity {
                         dp(28)
                 )
         );
+    }
+
+    private String getAppVersionName() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return getPackageManager()
+                        .getPackageInfo(
+                                getPackageName(),
+                                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                        ).versionName;
+            }
+
+            return getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "1.6";
+        }
+    }
+
+    private void showChangelog() {
+        int background = backgroundColor();
+        int foreground = foregroundColor();
+        int secondary = secondaryColor();
+        int accentColor = accent();
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setBackgroundColor(background);
+        scroll.setPadding(
+                dp(16),
+                dp(8),
+                dp(16),
+                dp(12)
+        );
+
+        LinearLayout container = makeColumn();
+
+        scroll.addView(
+                container,
+                new ScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+        );
+
+        addReleaseCard(
+                container,
+                "1.6",
+                new String[]{
+                        "Обновление оформления Material You.",
+                        "Анимации переходов между разделами.",
+                        "Исправление отображения нижней панели навигации.",
+                        "Добавлены ссылки на каналы MAX и Telegram.",
+                        "Добавлен раздел истории изменений."
+                },
+                background,
+                foreground,
+                secondary,
+                accentColor
+        );
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("История изменений")
+                .setView(scroll)
+                .setPositiveButton("Закрыть", null)
+                .show();
+    }
+
+    private void addReleaseCard(
+            LinearLayout parent,
+            String version,
+            String[] changes,
+            int background,
+            int foreground,
+            int secondary,
+            int accentColor
+    ) {
+        MaterialCardView releaseCard = card();
+        releaseCard.setCardBackgroundColor(surfaceColor());
+        LinearLayout releaseContent = cardContent(releaseCard);
+
+        TextView releaseTitle = text(
+                "Версия " + version,
+                18,
+                true
+        );
+        releaseTitle.setTextColor(accentColor);
+        releaseContent.addView(releaseTitle);
+
+        TextView subtitle = text("Что нового", 12, true);
+        subtitle.setTextColor(secondary);
+
+        LinearLayout.LayoutParams subtitleParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+        subtitleParams.topMargin = dp(8);
+        releaseContent.addView(subtitle, subtitleParams);
+
+        for (String change : changes) {
+            TextView item = text("•  " + change, 14, false);
+            item.setTextColor(foreground);
+            item.setLineSpacing(dp(3), 1f);
+
+            LinearLayout.LayoutParams itemParams =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                    );
+            itemParams.topMargin = dp(8);
+            releaseContent.addView(item, itemParams);
+        }
+
+        LinearLayout.LayoutParams cardParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+        cardParams.bottomMargin = dp(12);
+        parent.addView(releaseCard, cardParams);
+    }
+
+    private void openExternalLink(String url) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setData(android.net.Uri.parse(url));
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(
+                    this,
+                    "Не удалось открыть ссылку",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 
     private void addScreenHeader(
@@ -1514,7 +1777,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean checkSkippedBecauseOfVpn() {
+        return prefs.getBoolean("check_skipped_vpn", false);
+    }
+
     private String availability(String key) {
+        if (checkSkippedBecauseOfVpn()) {
+            return "Не проверен";
+        }
+
         if (!prefs.contains(key)) {
             return "Ожидает";
         }
@@ -1525,7 +1796,7 @@ public class MainActivity extends Activity {
     }
 
     private int availabilityColor(String key) {
-        if (!prefs.contains(key)) {
+        if (checkSkippedBecauseOfVpn() || !prefs.contains(key)) {
             return secondaryColor();
         }
 
