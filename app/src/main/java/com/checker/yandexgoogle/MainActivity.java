@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -47,7 +48,7 @@ import java.util.Date;
 public class MainActivity extends Activity {
 
     private static final String PREFS = "checker_settings";
-    private static final String CHANNEL = "hyperisland_test";
+    private static final String HYPERBRIDGE_TEST_CHANNEL = "hyperbridge_test";
 
     private static final int TAB_HOME = 1;
     private static final int TAB_MONITOR = 2;
@@ -86,30 +87,34 @@ public class MainActivity extends Activity {
     private ServiceCard yandexCard;
     private ServiceCard maxCard;
 
+    private static class ServiceCard {
+        final String name;
+        final TextView status;
+        final View dot;
+        final MaterialCardView card;
+
+        ServiceCard(
+                String name,
+                TextView status,
+                View dot,
+                MaterialCardView card
+        ) {
+            this.name = name;
+            this.status = status;
+            this.dot = dot;
+            this.card = card;
+        }
+    }
+
     private final Runnable refreshRunnable = new Runnable() {
         @Override
         public void run() {
             if (prefs != null) {
                 updateResults();
             }
-
             handler.postDelayed(this, 1000);
         }
     };
-
-    private static class ServiceCard {
-        final String name;
-        final String symbol;
-        final TextView status;
-        final View dot;
-
-        ServiceCard(String name, String symbol, TextView status, View dot) {
-            this.name = name;
-            this.symbol = symbol;
-            this.status = status;
-            this.dot = dot;
-        }
-    }
 
     private int dp(float value) {
         return (int) (value *
@@ -125,25 +130,32 @@ public class MainActivity extends Activity {
                 && Build.VERSION.SDK_INT >= 31;
     }
 
+    private int themeColor(int attribute, int fallback) {
+        TypedValue value = new TypedValue();
+        if (getTheme().resolveAttribute(attribute, value, true)) {
+            if (value.resourceId != 0) {
+                try {
+                    return getColor(value.resourceId);
+                } catch (Exception ignored) {
+                }
+            }
+            return value.data;
+        }
+        return fallback;
+    }
+
     private int accent() {
         if (dynamicColorsEnabled()) {
-            TypedValue value = new TypedValue();
-
-            if (getTheme().resolveAttribute(
+            return themeColor(
                     com.google.android.material.R.attr.colorPrimary,
-                    value,
-                    true
-            )) {
-                return value.data;
-            }
+                    ACCENT_COLORS[0]
+            );
         }
-
         return prefs.getInt("accent_color", ACCENT_COLORS[0]);
     }
 
     private int blendColors(int base, int overlay, float amount) {
         float inverse = 1f - amount;
-
         return Color.rgb(
                 Math.round(Color.red(base) * inverse
                         + Color.red(overlay) * amount),
@@ -158,19 +170,13 @@ public class MainActivity extends Activity {
         int base = darkMode()
                 ? Color.rgb(18, 19, 25)
                 : Color.rgb(247, 247, 251);
-
-        return blendColors(
-                base,
-                accent(),
-                darkMode() ? 0.055f : 0.045f
-        );
+        return blendColors(base, accent(), darkMode() ? 0.055f : 0.045f);
     }
 
     private int surfaceColor() {
         int base = darkMode()
                 ? Color.rgb(29, 30, 38)
                 : Color.rgb(255, 255, 255);
-
         return blendColors(base, accent(), 0.035f);
     }
 
@@ -178,7 +184,6 @@ public class MainActivity extends Activity {
         int base = darkMode()
                 ? Color.rgb(40, 41, 51)
                 : Color.rgb(239, 239, 247);
-
         return blendColors(base, accent(), 0.075f);
     }
 
@@ -229,14 +234,11 @@ public class MainActivity extends Activity {
         }
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
 
         requestNotificationPermission();
-
         setTab(TAB_HOME);
-
         handler.post(refreshRunnable);
     }
 
@@ -254,26 +256,22 @@ public class MainActivity extends Activity {
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(
                 root,
                 (view, insets) -> {
-
                     androidx.core.graphics.Insets bars =
                             insets.getInsets(
                                     WindowInsetsCompat.Type.systemBars()
                                             | WindowInsetsCompat.Type.displayCutout()
                             );
-
                     view.setPadding(
                             bars.left,
                             bars.top,
                             bars.right,
                             bars.bottom
                     );
-
                     return insets;
                 }
         );
 
         androidx.core.view.ViewCompat.requestApplyInsets(root);
-
         setSystemBarAppearance(root);
     }
 
@@ -282,7 +280,6 @@ public class MainActivity extends Activity {
                 && checkSelfPermission(
                 Manifest.permission.POST_NOTIFICATIONS
         ) != PackageManager.PERMISSION_GRANTED) {
-
             requestPermissions(
                     new String[]{
                             Manifest.permission.POST_NOTIFICATIONS
@@ -326,21 +323,19 @@ public class MainActivity extends Activity {
                 ColorStateList.valueOf(withAlpha(accent(), 28))
         );
 
-        ColorStateList navigationTint =
-                new ColorStateList(
-                        new int[][]{
-                                new int[]{android.R.attr.state_checked},
-                                new int[]{}
-                        },
-                        new int[]{
-                                accent(),
-                                secondaryColor()
-                        }
-                );
+        ColorStateList navigationTint = new ColorStateList(
+                new int[][]{
+                        new int[]{android.R.attr.state_checked},
+                        new int[]{}
+                },
+                new int[]{
+                        accent(),
+                        secondaryColor()
+                }
+        );
 
         navigation.setItemIconTintList(navigationTint);
         navigation.setItemTextColor(navigationTint);
-
         navigation.setLabelVisibilityMode(
                 BottomNavigationView.LABEL_VISIBILITY_LABELED
         );
@@ -358,7 +353,6 @@ public class MainActivity extends Activity {
                 .setIcon(android.R.drawable.ic_menu_preferences);
 
         navigation.setSelectedItemId(tab);
-
         navigation.setOnItemSelectedListener(item -> {
             showTabContent(content, item.getItemId());
             return true;
@@ -373,15 +367,12 @@ public class MainActivity extends Activity {
         );
 
         setContentView(shell);
-
         applyInsets(shell);
-
         showTabContent(content, tab);
     }
 
     private void showTabContent(FrameLayout container, int tab) {
         currentTab = tab;
-
         clearScreenReferences();
 
         View oldView = container.getChildAt(0);
@@ -390,17 +381,22 @@ public class MainActivity extends Activity {
         }
         container.removeAllViews();
 
+        container.setBackground(
+                new PatternBackgroundDrawable(
+                        this,
+                        backgroundColor(),
+                        accent(),
+                        darkMode()
+                )
+        );
+
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(
-                dp(20),
-                dp(18),
-                dp(20),
-                dp(22)
-        );
-        column.setBackgroundColor(backgroundColor());
+        column.setPadding(dp(20), dp(18), dp(20), dp(24));
+        column.setBackgroundColor(Color.TRANSPARENT);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.TRANSPARENT);
         scroll.setFillViewport(false);
         scroll.setClipToPadding(false);
 
@@ -447,7 +443,6 @@ public class MainActivity extends Activity {
         monitorStatusText = null;
         monitorSwitch = null;
         stateDot = null;
-
         googleCard = null;
         yandexCard = null;
         maxCard = null;
@@ -468,7 +463,6 @@ public class MainActivity extends Activity {
 
     private TextView text(String value, int size, boolean bold) {
         TextView view = new TextView(this);
-
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(foregroundColor());
@@ -476,7 +470,6 @@ public class MainActivity extends Activity {
         if (bold) {
             view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
-
         return view;
     }
 
@@ -489,31 +482,18 @@ public class MainActivity extends Activity {
 
     private MaterialCardView card() {
         MaterialCardView card = new MaterialCardView(this);
-
         card.setRadius(dp(22));
         card.setCardElevation(0f);
         card.setCardBackgroundColor(surfaceColor());
-
         card.setStrokeWidth(dp(1));
-        card.setStrokeColor(
-                ColorStateList.valueOf(outlineColor())
-        );
-
+        card.setStrokeColor(ColorStateList.valueOf(outlineColor()));
         card.setUseCompatPadding(false);
-
         return card;
     }
 
     private LinearLayout cardContent(MaterialCardView card) {
         LinearLayout content = makeColumn();
-
-        content.setPadding(
-                dp(17),
-                dp(16),
-                dp(17),
-                dp(16)
-        );
-
+        content.setPadding(dp(17), dp(16), dp(17), dp(16));
         card.addView(
                 content,
                 new FrameLayout.LayoutParams(
@@ -521,7 +501,6 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 )
         );
-
         return content;
     }
 
@@ -534,10 +513,7 @@ public class MainActivity extends Activity {
         control.setThumbTintList(
                 new ColorStateList(
                         states,
-                        new int[]{
-                                accent(),
-                                secondaryColor()
-                        }
+                        new int[]{accent(), secondaryColor()}
                 )
         );
 
@@ -554,21 +530,15 @@ public class MainActivity extends Activity {
 
     private MaterialButton button(String label, boolean filled) {
         MaterialButton button = new MaterialButton(this);
-
         button.setText(label);
         button.setAllCaps(false);
         button.setTextSize(14);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-
         button.setCornerRadius(dp(16));
         button.setInsetTop(0);
         button.setInsetBottom(0);
         button.setMinHeight(dp(48));
-
-        button.setTextColor(
-                filled ? Color.WHITE : foregroundColor()
-        );
-
+        button.setTextColor(filled ? Color.WHITE : foregroundColor());
         button.setBackgroundTintList(
                 ColorStateList.valueOf(
                         filled ? accent() : surfaceAltColor()
@@ -577,11 +547,8 @@ public class MainActivity extends Activity {
 
         if (!filled) {
             button.setStrokeWidth(dp(1));
-            button.setStrokeColor(
-                    ColorStateList.valueOf(outlineColor())
-            );
+            button.setStrokeColor(ColorStateList.valueOf(outlineColor()));
         }
-
         return button;
     }
 
@@ -589,15 +556,14 @@ public class MainActivity extends Activity {
         LinearLayout header = makeRow();
         LinearLayout titleColumn = makeColumn();
 
-        TextView title = text(
-                "WhiteList Checker Alpha",
-                19,
-                true
+        TextView title = text("WHITELIST CHECKER ALPHA", 18, true);
+        title.setTypeface(
+                Typeface.create("sans-serif-condensed", Typeface.BOLD)
         );
-
+        title.setTextScaleX(1.04f);
+        title.setLetterSpacing(0.025f);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-
         titleColumn.addView(title);
 
         TextView subtitle = text(
@@ -605,9 +571,7 @@ public class MainActivity extends Activity {
                 12,
                 false
         );
-
         subtitle.setTextColor(secondaryColor());
-
         titleColumn.addView(subtitle);
 
         header.addView(
@@ -622,29 +586,20 @@ public class MainActivity extends Activity {
         MaterialButton settings = button("⚙", false);
         settings.setTextSize(20);
         settings.setCornerRadius(dp(15));
-
-        LinearLayout.LayoutParams settingsParams =
-                new LinearLayout.LayoutParams(dp(50), dp(48));
-
-        header.addView(settings, settingsParams);
-
+        header.addView(
+                settings,
+                new LinearLayout.LayoutParams(dp(50), dp(48))
+        );
         settings.setOnClickListener(v -> setTab(TAB_SETTINGS));
 
         root.addView(header);
-
         gap(root, 20);
 
         MaterialCardView stateCard = card();
         LinearLayout stateContent = cardContent(stateCard);
-
         LinearLayout stateHeader = makeRow();
 
-        TextView stateLabel = text(
-                "СОСТОЯНИЕ СЕТИ",
-                11,
-                true
-        );
-
+        TextView stateLabel = text("СОСТОЯНИЕ СЕТИ", 11, true);
         stateLabel.setTextColor(secondaryColor());
         stateLabel.setLetterSpacing(0.08f);
 
@@ -659,45 +614,30 @@ public class MainActivity extends Activity {
 
         stateDot = new View(this);
         stateDot.setBackground(circleDrawable(accent()));
-
         stateHeader.addView(
                 stateDot,
                 new LinearLayout.LayoutParams(dp(10), dp(10))
         );
 
         stateContent.addView(stateHeader);
-
         gap(stateContent, 12);
 
         statusText = text("Готов к проверке", 23, true);
         statusText.setMaxLines(2);
-
         stateContent.addView(statusText);
 
         gap(stateContent, 5);
-
         lastCheckText = text("Ещё не проверяли", 12, false);
         lastCheckText.setTextColor(secondaryColor());
-
         stateContent.addView(lastCheckText);
 
-        LinearLayout.LayoutParams stateParams =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-
-        root.addView(stateCard, stateParams);
-
+        root.addView(stateCard);
         gap(root, 18);
 
-        TextView resultsTitle = text("Сервисы", 17, true);
-        root.addView(resultsTitle);
-
+        root.addView(text("Сервисы", 17, true));
         gap(root, 10);
 
         LinearLayout servicesRow = makeRow();
-
         googleCard = createServiceCard("Google", "G");
         yandexCard = createServiceCard("Яндекс", "Я");
         maxCard = createServiceCard("MAX", "M");
@@ -705,17 +645,13 @@ public class MainActivity extends Activity {
         addServiceCard(servicesRow, googleCard);
         addServiceCard(servicesRow, yandexCard);
         addServiceCard(servicesRow, maxCard);
-
         root.addView(servicesRow);
 
         gap(root, 18);
 
-        MaterialButton checkButton =
-                button("Проверить сейчас", true);
-
+        MaterialButton checkButton = button("Проверить сейчас", true);
         checkButton.setTextSize(16);
         checkButton.setMinHeight(dp(56));
-
         root.addView(
                 checkButton,
                 new LinearLayout.LayoutParams(
@@ -728,32 +664,24 @@ public class MainActivity extends Activity {
             if (statusText != null) {
                 statusText.setText("Проверка...");
             }
-
-            startMonitoringService(
-                    MonitoringService.ACTION_CHECK_NOW
-            );
+            startMonitoringService(MonitoringService.ACTION_CHECK_NOW);
         });
 
         gap(root, 14);
 
         MaterialCardView networkCard = card();
         LinearLayout networkContent = cardContent(networkCard);
-
-        TextView vpnTitle = text("Подключение", 14, true);
-        networkContent.addView(vpnTitle);
-
+        networkContent.addView(text("Подключение", 14, true));
         gap(networkContent, 5);
 
         vpnText = text("VPN: неизвестно", 12, false);
         vpnText.setTextColor(secondaryColor());
-
         networkContent.addView(vpnText);
         root.addView(networkCard);
 
         gap(root, 14);
 
         MaterialCardView monitorCard = card();
-
         monitorCard.setClickable(true);
         monitorCard.setFocusable(true);
 
@@ -770,9 +698,7 @@ public class MainActivity extends Activity {
                 12,
                 false
         );
-
         monitorSummaryText.setTextColor(secondaryColor());
-
         monitorLabels.addView(monitorSummaryText);
 
         monitorHeader.addView(
@@ -786,14 +712,10 @@ public class MainActivity extends Activity {
 
         TextView arrow = text("›", 28, false);
         arrow.setTextColor(secondaryColor());
-
         monitorHeader.addView(arrow);
         monitorContent.addView(monitorHeader);
 
-        monitorCard.setOnClickListener(
-                v -> setTab(TAB_MONITOR)
-        );
-
+        monitorCard.setOnClickListener(v -> setTab(TAB_MONITOR));
         root.addView(monitorCard);
 
         TextView version = text("VERSION " + getAppVersionName(), 10, true);
@@ -805,51 +727,16 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
-
         versionParams.topMargin = dp(18);
-
         root.addView(version, versionParams);
     }
 
-    private ServiceCard createServiceCard(
-            String name,
-            String symbol
-    ) {
-        return new ServiceCard(
-                name,
-                symbol,
-                createServiceStatusText(name),
-                createStatusDot()
-        );
-    }
-
-    private TextView createServiceStatusText(String name) {
-        TextView view = text("Ожидает", 11, true);
-        view.setTextColor(secondaryColor());
-        return view;
-    }
-
-    private View createStatusDot() {
-        View dot = new View(this);
-        dot.setBackground(circleDrawable(secondaryColor()));
-        return dot;
-    }
-
-    private void addServiceCard(
-            LinearLayout row,
-            ServiceCard service
-    ) {
+    private ServiceCard createServiceCard(String name, String symbol) {
         MaterialCardView outer = card();
 
         LinearLayout content = makeColumn();
         content.setGravity(Gravity.CENTER);
-
-        content.setPadding(
-                dp(5),
-                dp(13),
-                dp(5),
-                dp(13)
-        );
+        content.setPadding(dp(5), dp(13), dp(5), dp(13));
 
         outer.addView(
                 content,
@@ -859,23 +746,18 @@ public class MainActivity extends Activity {
                 )
         );
 
-        TextView symbol = text(service.symbol, 16, true);
-        symbol.setGravity(Gravity.CENTER);
-        symbol.setTextColor(accent());
-
-        symbol.setBackground(
-                roundDrawable(
-                        withAlpha(accent(), 35),
-                        dp(13)
-                )
+        TextView symbolView = text(symbol, 16, true);
+        symbolView.setGravity(Gravity.CENTER);
+        symbolView.setTextColor(accent());
+        symbolView.setBackground(
+                roundDrawable(withAlpha(accent(), 35), dp(13))
         );
-
         content.addView(
-                symbol,
+                symbolView,
                 new LinearLayout.LayoutParams(dp(34), dp(34))
         );
 
-        TextView nameText = text(service.name, 13, true);
+        TextView nameText = text(name, 13, true);
         nameText.setGravity(Gravity.CENTER);
 
         LinearLayout.LayoutParams nameParams =
@@ -883,50 +765,50 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
-
         nameParams.topMargin = dp(8);
-
         content.addView(nameText, nameParams);
 
         LinearLayout statusRow = makeRow();
         statusRow.setGravity(Gravity.CENTER);
 
-        LinearLayout.LayoutParams statusRowParams =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-
-        statusRowParams.topMargin = dp(5);
-
+        View dot = new View(this);
+        dot.setBackground(circleDrawable(secondaryColor()));
         statusRow.addView(
-                service.dot,
+                dot,
                 new LinearLayout.LayoutParams(dp(7), dp(7))
         );
 
-        TextView status = service.status;
+        TextView status = text("Ожидает", 11, true);
+        status.setTextColor(secondaryColor());
 
         LinearLayout.LayoutParams statusParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
-
         statusParams.leftMargin = dp(5);
-
         statusRow.addView(status, statusParams);
+
+        LinearLayout.LayoutParams statusRowParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+        statusRowParams.topMargin = dp(5);
         content.addView(statusRow, statusRowParams);
 
-        LinearLayout.LayoutParams cardParams =
+        return new ServiceCard(name, status, dot, outer);
+    }
+
+    private void addServiceCard(LinearLayout row, ServiceCard service) {
+        LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
                         0,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f
                 );
-
-        cardParams.setMargins(dp(3), 0, dp(3), 0);
-
-        row.addView(outer, cardParams);
+        params.setMargins(dp(3), 0, dp(3), 0);
+        row.addView(service.card, params);
     }
 
     private void buildMonitorScreen(LinearLayout root) {
@@ -935,7 +817,6 @@ public class MainActivity extends Activity {
                 "Мониторинг",
                 "Автоматическая проверка мобильной сети"
         );
-
         gap(root, 18);
 
         MaterialCardView monitorCard = card();
@@ -943,17 +824,13 @@ public class MainActivity extends Activity {
 
         LinearLayout toggleRow = makeRow();
         LinearLayout labels = makeColumn();
-
-        labels.addView(
-                text("Фоновый мониторинг", 15, true)
-        );
+        labels.addView(text("Фоновый мониторинг", 15, true));
 
         TextView hint = text(
                 "Проверять сеть по расписанию",
                 12,
                 false
         );
-
         hint.setTextColor(secondaryColor());
         labels.addView(hint);
 
@@ -968,58 +845,38 @@ public class MainActivity extends Activity {
 
         monitorSwitch = new MaterialSwitch(this);
         styleSwitch(monitorSwitch);
-
         monitorSwitch.setChecked(
                 prefs.getBoolean("monitoring", false)
         );
-
         toggleRow.addView(monitorSwitch);
         monitorContent.addView(toggleRow);
 
-        monitorSwitch.setOnCheckedChangeListener(
-                (button, enabled) -> {
-                    if (!updatingSwitch) {
-                        setMonitoringEnabled(enabled);
-                    }
-                }
-        );
+        monitorSwitch.setOnCheckedChangeListener((button, enabled) -> {
+            if (!updatingSwitch) {
+                setMonitoringEnabled(enabled);
+            }
+        });
 
         gap(monitorContent, 12);
-
-        monitorStatusText = text(
-                "Мониторинг выключен",
-                12,
-                false
-        );
-
+        monitorStatusText = text("Мониторинг выключен", 12, false);
         monitorStatusText.setTextColor(secondaryColor());
-
         monitorContent.addView(monitorStatusText);
         root.addView(monitorCard);
 
         gap(root, 20);
-
-        TextView intervalTitle = text(
-                "Интервал проверки",
-                17,
-                true
-        );
-
-        root.addView(intervalTitle);
+        root.addView(text("Интервал проверки", 17, true));
 
         TextView intervalSubtitle = text(
                 "Выбери, как часто проверять соединение",
                 12,
                 false
         );
-
         intervalSubtitle.setTextColor(secondaryColor());
         root.addView(intervalSubtitle);
 
         gap(root, 12);
 
         int current = getIntervalMinutes();
-
         int[] quick = {1, 3, 5, 10, 15, 30};
 
         for (int rowIndex = 0; rowIndex < 2; rowIndex++) {
@@ -1027,10 +884,8 @@ public class MainActivity extends Activity {
 
             for (int col = 0; col < 3; col++) {
                 int minutes = quick[rowIndex * 3 + col];
-
                 MaterialButton quickButton =
                         button(minutes + " мин", minutes == current);
-
                 quickButton.setTextSize(13);
 
                 LinearLayout.LayoutParams params =
@@ -1039,18 +894,12 @@ public class MainActivity extends Activity {
                                 dp(46),
                                 1f
                         );
-
                 params.setMargins(dp(3), 0, dp(3), 0);
-
                 quickRow.addView(quickButton, params);
-
-                quickButton.setOnClickListener(
-                        v -> saveInterval(minutes)
-                );
+                quickButton.setOnClickListener(v -> saveInterval(minutes));
             }
 
             root.addView(quickRow);
-
             if (rowIndex == 0) {
                 gap(root, 8);
             }
@@ -1060,78 +909,46 @@ public class MainActivity extends Activity {
 
         MaterialCardView customCard = card();
         LinearLayout customContent = cardContent(customCard);
+        customContent.addView(text("Свой интервал", 14, true));
 
-        customContent.addView(
-                text("Свой интервал", 14, true)
-        );
-
-        TextView customHint = text(
-                "От 1 до 1440 минут",
-                12,
-                false
-        );
-
+        TextView customHint = text("От 1 до 1440 минут", 12, false);
         customHint.setTextColor(secondaryColor());
         customContent.addView(customHint);
 
         gap(customContent, 10);
 
         LinearLayout customRow = makeRow();
-
         EditText customInput = new EditText(this);
-
         customInput.setSingleLine(true);
         customInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         customInput.setHint("Например, 45");
-
         customInput.setTextColor(foregroundColor());
         customInput.setHintTextColor(secondaryColor());
         customInput.setTextSize(15);
-
-        customInput.setPadding(
-                dp(14),
-                0,
-                dp(14),
-                0
-        );
-
+        customInput.setPadding(dp(14), 0, dp(14), 0);
         customInput.setBackground(
                 roundDrawable(surfaceAltColor(), dp(14))
         );
 
         customRow.addView(
                 customInput,
-                new LinearLayout.LayoutParams(
-                        0,
-                        dp(50),
-                        1f
-                )
+                new LinearLayout.LayoutParams(0, dp(50), 1f)
         );
 
         MaterialButton apply = button("Применить", true);
-
         LinearLayout.LayoutParams applyParams =
-                new LinearLayout.LayoutParams(
-                        dp(120),
-                        dp(50)
-                );
-
+                new LinearLayout.LayoutParams(dp(120), dp(50));
         applyParams.leftMargin = dp(9);
-
         customRow.addView(apply, applyParams);
 
         apply.setOnClickListener(v -> {
             String raw = customInput.getText().toString().trim();
-
             try {
                 int minutes = Integer.parseInt(raw);
-
                 if (minutes < 1 || minutes > 1440) {
                     throw new NumberFormatException();
                 }
-
                 saveInterval(minutes);
-
             } catch (NumberFormatException e) {
                 Toast.makeText(
                         this,
@@ -1148,24 +965,19 @@ public class MainActivity extends Activity {
 
         MaterialCardView infoCard = card();
         LinearLayout info = cardContent(infoCard);
-
-        info.addView(
-                text("Как работает мониторинг", 14, true)
-        );
-
+        info.addView(text("Как работает мониторинг", 14, true));
         gap(info, 6);
 
         TextView infoText = text(
-                "Проверка выполняется через мобильную сеть и пропускается, если обнаружен VPN. "
-                        + "Также выполняется проверка при разблокировке телефона. "
-                        + "Android и энергосбережение могут ограничивать длительную фоновую работу.",
+                "Проверка выполняется через мобильную сеть и пропускается, "
+                        + "если обнаружен VPN. Также выполняется проверка при "
+                        + "разблокировке телефона. Android и энергосбережение "
+                        + "могут ограничивать длительную фоновую работу.",
                 12,
                 false
         );
-
         infoText.setTextColor(secondaryColor());
         infoText.setLineSpacing(dp(3), 1f);
-
         info.addView(infoText);
         root.addView(infoCard);
     }
@@ -1176,32 +988,22 @@ public class MainActivity extends Activity {
                 "Настройки",
                 "Оформление и дополнительные функции"
         );
-
         gap(root, 18);
 
         MaterialCardView appearanceCard = card();
         LinearLayout appearance = cardContent(appearanceCard);
-
-        appearance.addView(
-                text("Внешний вид", 16, true)
-        );
-
+        appearance.addView(text("Внешний вид", 16, true));
         gap(appearance, 12);
 
         MaterialSwitch themeSwitch = new MaterialSwitch(this);
         styleSwitch(themeSwitch);
-
         themeSwitch.setText("Тёмная тема");
         themeSwitch.setTextColor(foregroundColor());
         themeSwitch.setChecked(darkMode());
-
         appearance.addView(themeSwitch);
 
         themeSwitch.setOnCheckedChangeListener((button, checked) -> {
-            prefs.edit()
-                    .putBoolean("dark_theme", checked)
-                    .apply();
-
+            prefs.edit().putBoolean("dark_theme", checked).apply();
             setTab(TAB_SETTINGS);
         });
 
@@ -1209,19 +1011,13 @@ public class MainActivity extends Activity {
 
         MaterialSwitch dynamicSwitch = new MaterialSwitch(this);
         styleSwitch(dynamicSwitch);
-
         dynamicSwitch.setText("Динамические цвета Android");
         dynamicSwitch.setTextColor(foregroundColor());
-
         dynamicSwitch.setChecked(dynamicColorsEnabled());
-
         appearance.addView(dynamicSwitch);
 
         dynamicSwitch.setOnCheckedChangeListener((button, checked) -> {
-            prefs.edit()
-                    .putBoolean("dynamic_colors", checked)
-                    .apply();
-
+            prefs.edit().putBoolean("dynamic_colors", checked).apply();
             recreate();
         });
 
@@ -1232,30 +1028,23 @@ public class MainActivity extends Activity {
                 12,
                 false
         );
-
         dynamicHint.setTextColor(secondaryColor());
         appearance.addView(dynamicHint);
-
         root.addView(appearanceCard);
 
         gap(root, 16);
 
         MaterialCardView colorCard = card();
         LinearLayout colors = cardContent(colorCard);
-
-        colors.addView(
-                text("Акцентный цвет", 16, true)
-        );
+        colors.addView(text("Акцентный цвет", 16, true));
 
         TextView colorHint = text(
                 "Для ручного выбора отключи динамические цвета",
                 12,
                 false
         );
-
         colorHint.setTextColor(secondaryColor());
         colors.addView(colorHint);
-
         gap(colors, 10);
 
         for (int rowIndex = 0; rowIndex < 3; rowIndex++) {
@@ -1263,30 +1052,23 @@ public class MainActivity extends Activity {
 
             for (int col = 0; col < 3; col++) {
                 int index = rowIndex * 3 + col;
-
                 if (index >= ACCENT_COLORS.length) {
                     break;
                 }
 
                 final int selectedColor = ACCENT_COLORS[index];
-
                 MaterialButton colorButton =
                         button(ACCENT_NAMES[index], false);
-
                 colorButton.setTextSize(12);
-
                 colorButton.setTextColor(
                         isLightColor(selectedColor)
                                 ? Color.rgb(35, 35, 35)
                                 : Color.WHITE
                 );
-
                 colorButton.setBackgroundTintList(
                         ColorStateList.valueOf(selectedColor)
                 );
-
                 colorButton.setStrokeWidth(dp(1));
-
                 colorButton.setStrokeColor(
                         ColorStateList.valueOf(
                                 withAlpha(foregroundColor(), 45)
@@ -1294,14 +1076,8 @@ public class MainActivity extends Activity {
                 );
 
                 LinearLayout.LayoutParams params =
-                        new LinearLayout.LayoutParams(
-                                0,
-                                dp(42),
-                                1f
-                        );
-
+                        new LinearLayout.LayoutParams(0, dp(42), 1f);
                 params.setMargins(dp(3), 0, dp(3), 0);
-
                 colorRow.addView(colorButton, params);
 
                 colorButton.setOnClickListener(v -> {
@@ -1309,13 +1085,11 @@ public class MainActivity extends Activity {
                             .putInt("accent_color", selectedColor)
                             .putBoolean("dynamic_colors", false)
                             .apply();
-
                     setTab(TAB_SETTINGS);
                 });
             }
 
             colors.addView(colorRow);
-
             if (rowIndex < 2) {
                 gap(colors, 7);
             }
@@ -1324,15 +1098,11 @@ public class MainActivity extends Activity {
         gap(colors, 13);
 
         EditText hexInput = new EditText(this);
-
         hexInput.setSingleLine(true);
         hexInput.setHint("Свой HEX, например #5C7DFF");
-
         hexInput.setTextColor(foregroundColor());
         hexInput.setHintTextColor(secondaryColor());
-
         hexInput.setPadding(dp(12), 0, dp(12), 0);
-
         hexInput.setBackground(
                 roundDrawable(surfaceAltColor(), dp(13))
         );
@@ -1346,9 +1116,7 @@ public class MainActivity extends Activity {
         );
 
         gap(colors, 8);
-
         MaterialButton applyHex = button("Применить HEX", true);
-
         colors.addView(
                 applyHex,
                 new LinearLayout.LayoutParams(
@@ -1362,14 +1130,11 @@ public class MainActivity extends Activity {
                 int color = Color.parseColor(
                         hexInput.getText().toString().trim()
                 );
-
                 prefs.edit()
                         .putInt("accent_color", color)
                         .putBoolean("dynamic_colors", false)
                         .apply();
-
                 setTab(TAB_SETTINGS);
-
             } catch (Exception e) {
                 Toast.makeText(
                         this,
@@ -1383,84 +1148,64 @@ public class MainActivity extends Activity {
 
         gap(root, 16);
 
-        MaterialCardView islandCard = card();
-        LinearLayout island = cardContent(islandCard);
+        MaterialCardView hyperCard = card();
+        LinearLayout hyper = cardContent(hyperCard);
+        hyper.addView(text("HyperBridge / Hyper Island", 16, true));
 
-        island.addView(
-                text("HyperIsland", 16, true)
-        );
-
-        TextView islandHint = text(
-                "Отправляет тестовое Android-уведомление. Появление именно в HyperIsland "
-                        + "зависит от поддержки и настроек HyperOS.",
+        TextView hyperHint = text(
+                "Приложение отправляет обычные Android-уведомления "
+                        + "со статусами Google, Яндекса и MAX. HyperBridge "
+                        + "может преобразовывать их в Hyper Island после "
+                        + "предоставления ему доступа к уведомлениям. "
+                        + "Прямые островные уведомления Xiaomi требуют "
+                        + "отдельного разрешения для приложения.",
                 12,
                 false
         );
+        hyperHint.setTextColor(secondaryColor());
+        hyperHint.setLineSpacing(dp(3), 1f);
+        hyper.addView(hyperHint);
 
-        islandHint.setTextColor(secondaryColor());
-        island.addView(islandHint);
+        gap(hyper, 10);
 
-        gap(island, 8);
-
-        MaterialSwitch islandSwitch = new MaterialSwitch(this);
-        styleSwitch(islandSwitch);
-
-        islandSwitch.setText("Разрешить тест HyperIsland");
-        islandSwitch.setTextColor(foregroundColor());
-
-        islandSwitch.setChecked(
-                prefs.getBoolean("hyperisland", false)
+        MaterialSwitch alertsSwitch = new MaterialSwitch(this);
+        styleSwitch(alertsSwitch);
+        alertsSwitch.setText("Уведомления при изменении сети");
+        alertsSwitch.setTextColor(foregroundColor());
+        alertsSwitch.setChecked(
+                prefs.getBoolean("hyperbridge_notifications", true)
         );
+        hyper.addView(alertsSwitch);
 
-        island.addView(islandSwitch);
+        alertsSwitch.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit()
+                    .putBoolean("hyperbridge_notifications", checked)
+                    .apply();
+        });
 
-        MaterialButton islandTest =
-                button("Отправить тестовое уведомление", true);
+        MaterialButton testNotification =
+                button("Тестовое уведомление HyperBridge", true);
 
-        LinearLayout.LayoutParams islandButtonParams =
+        LinearLayout.LayoutParams testParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         dp(48)
                 );
+        testParams.topMargin = dp(10);
+        hyper.addView(testNotification, testParams);
+        testNotification.setOnClickListener(v -> sendHyperBridgeTest());
 
-        islandButtonParams.topMargin = dp(9);
-
-        island.addView(islandTest, islandButtonParams);
-
-        islandTest.setEnabled(islandSwitch.isChecked());
-
-        islandTest.setAlpha(
-                islandSwitch.isChecked() ? 1f : 0.45f
-        );
-
-        islandSwitch.setOnCheckedChangeListener((button, checked) -> {
-            prefs.edit()
-                    .putBoolean("hyperisland", checked)
-                    .apply();
-
-            islandTest.setEnabled(checked);
-            islandTest.setAlpha(checked ? 1f : 0.45f);
-        });
-
-        islandTest.setOnClickListener(v -> {
-            if (islandSwitch.isChecked()) {
-                sendHyperIslandTest();
-            }
-        });
-
-        root.addView(islandCard);
+        root.addView(hyperCard);
 
         gap(root, 16);
 
         MaterialCardView channelsCard = card();
         LinearLayout channels = cardContent(channelsCard);
-
         channels.addView(text("Наши каналы", 16, true));
         gap(channels, 10);
 
         MaterialButton maxChannelButton =
                 button("Наш канал в MAX", false);
-
         channels.addView(
                 maxChannelButton,
                 new LinearLayout.LayoutParams(
@@ -1468,7 +1213,6 @@ public class MainActivity extends Activity {
                         dp(46)
                 )
         );
-
         maxChannelButton.setOnClickListener(v -> openExternalLink(
                 "https://max.ru/join/7_jaRLsG8Po7S8WsbRnnUyDz4-uS2ThCpy5squf3bS8"
         ));
@@ -1477,7 +1221,6 @@ public class MainActivity extends Activity {
 
         MaterialButton telegramChannelButton =
                 button("Наш канал в Telegram", false);
-
         channels.addView(
                 telegramChannelButton,
                 new LinearLayout.LayoutParams(
@@ -1485,18 +1228,15 @@ public class MainActivity extends Activity {
                         dp(46)
                 )
         );
-
         telegramChannelButton.setOnClickListener(v -> openExternalLink(
                 "https://t.me/pu1iusschecker"
         ));
-
         root.addView(channelsCard);
 
         gap(root, 16);
 
         MaterialCardView historyCard = card();
         LinearLayout history = cardContent(historyCard);
-
         LinearLayout historyRow = makeRow();
         LinearLayout historyLabels = makeColumn();
 
@@ -1509,7 +1249,6 @@ public class MainActivity extends Activity {
                 12,
                 false
         );
-
         historyHint.setTextColor(secondaryColor());
         historyLabels.addView(historyHint);
 
@@ -1525,13 +1264,11 @@ public class MainActivity extends Activity {
         TextView historyArrow = text("›", 27, false);
         historyArrow.setTextColor(secondaryColor());
         historyRow.addView(historyArrow);
-
         history.addView(historyRow);
 
         historyCard.setClickable(true);
         historyCard.setFocusable(true);
         historyCard.setOnClickListener(v -> showChangelog());
-
         root.addView(historyCard);
 
         gap(root, 14);
@@ -1541,7 +1278,6 @@ public class MainActivity extends Activity {
                 11,
                 false
         );
-
         version.setTextColor(secondaryColor());
         version.setGravity(Gravity.CENTER);
 
@@ -1554,125 +1290,77 @@ public class MainActivity extends Activity {
         );
     }
 
-    private String getAppVersionName() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                return getPackageManager()
-                        .getPackageInfo(
-                                getPackageName(),
-                                android.content.pm.PackageManager.PackageInfoFlags.of(0)
-                        ).versionName;
-            }
-
-            return getPackageManager()
-                    .getPackageInfo(getPackageName(), 0).versionName;
-        } catch (Exception e) {
-            return "1.6";
+    private void sendHyperBridgeTest() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(
+                Manifest.permission.POST_NOTIFICATIONS
+        ) != PackageManager.PERMISSION_GRANTED) {
+            requestNotificationPermission();
+            Toast.makeText(
+                    this,
+                    "Разреши уведомления и повтори тест",
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
         }
+
+        NotificationManager manager =
+                (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(
+                    HYPERBRIDGE_TEST_CHANNEL,
+                    "Тест HyperBridge",
+                    NotificationManager.IMPORTANCE_DEFAULT
+            );
+            channel.setDescription(
+                    "Тестовое уведомление для проверки совместимости с HyperBridge"
+            );
+            manager.createNotificationChannel(channel);
+        }
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                this,
+                777,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        NotificationCompat.Builder builder =
+                new NotificationCompat.Builder(
+                        this,
+                        HYPERBRIDGE_TEST_CHANNEL
+                )
+                .setSmallIcon(R.drawable.ic_stat_whitelist)
+                .setContentTitle("WhiteList Checker Alpha")
+                .setContentText("Тестовое уведомление HyperBridge")
+                .setSubText("Проверка совместимости")
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setContentIntent(pendingIntent)
+                .setStyle(
+                        new NotificationCompat.BigTextStyle().bigText(
+                                "Тестовое уведомление WhiteList Checker Alpha. "
+                                        + "Проверь, появляется ли оно в HyperBridge "
+                                        + "и Hyper Island на поддерживаемом устройстве."
+                        )
+                )
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true);
+
+        manager.notify(777, builder.build());
+
+        Toast.makeText(
+                this,
+                "Тестовое уведомление отправлено",
+                Toast.LENGTH_SHORT
+        ).show();
     }
 
     private void showChangelog() {
-        int background = backgroundColor();
-        int foreground = foregroundColor();
-        int secondary = secondaryColor();
-        int accentColor = accent();
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-        scroll.setBackgroundColor(background);
-        scroll.setPadding(
-                dp(16),
-                dp(8),
-                dp(16),
-                dp(12)
-        );
-
-        LinearLayout container = makeColumn();
-
-        scroll.addView(
-                container,
-                new ScrollView.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-        );
-
-        addReleaseCard(
-                container,
-                "1.6",
-                new String[]{
-                        "Обновление оформления Material You.",
-                        "Анимации переходов между разделами.",
-                        "Исправление отображения нижней панели навигации.",
-                        "Добавлены ссылки на каналы MAX и Telegram.",
-                        "Добавлен раздел истории изменений."
-                },
-                background,
-                foreground,
-                secondary,
-                accentColor
-        );
-
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("История изменений")
-                .setView(scroll)
-                .setPositiveButton("Закрыть", null)
-                .show();
-    }
-
-    private void addReleaseCard(
-            LinearLayout parent,
-            String version,
-            String[] changes,
-            int background,
-            int foreground,
-            int secondary,
-            int accentColor
-    ) {
-        MaterialCardView releaseCard = card();
-        releaseCard.setCardBackgroundColor(surfaceColor());
-        LinearLayout releaseContent = cardContent(releaseCard);
-
-        TextView releaseTitle = text(
-                "Версия " + version,
-                18,
-                true
-        );
-        releaseTitle.setTextColor(accentColor);
-        releaseContent.addView(releaseTitle);
-
-        TextView subtitle = text("Что нового", 12, true);
-        subtitle.setTextColor(secondary);
-
-        LinearLayout.LayoutParams subtitleParams =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-        subtitleParams.topMargin = dp(8);
-        releaseContent.addView(subtitle, subtitleParams);
-
-        for (String change : changes) {
-            TextView item = text("•  " + change, 14, false);
-            item.setTextColor(foreground);
-            item.setLineSpacing(dp(3), 1f);
-
-            LinearLayout.LayoutParams itemParams =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                    );
-            itemParams.topMargin = dp(8);
-            releaseContent.addView(item, itemParams);
-        }
-
-        LinearLayout.LayoutParams cardParams =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-        cardParams.bottomMargin = dp(12);
-        parent.addView(releaseCard, cardParams);
+        ChangelogDialog.show(this);
     }
 
     private void openExternalLink(String url) {
@@ -1698,7 +1386,6 @@ public class MainActivity extends Activity {
 
         TextView description = text(subtitle, 12, false);
         description.setTextColor(secondaryColor());
-
         root.addView(description);
     }
 
@@ -1712,13 +1399,11 @@ public class MainActivity extends Activity {
                         ? MonitoringService.ACTION_ENABLE
                         : MonitoringService.ACTION_DISABLE
         );
-
         updateResults();
     }
 
     private int getIntervalMinutes() {
         int minutes = prefs.getInt("interval_minutes", 5);
-
         return Math.max(1, Math.min(1440, minutes));
     }
 
@@ -1730,9 +1415,7 @@ public class MainActivity extends Activity {
                 .apply();
 
         if (prefs.getBoolean("monitoring", false)) {
-            startMonitoringService(
-                    MonitoringService.ACTION_ENABLE
-            );
+            startMonitoringService(MonitoringService.ACTION_ENABLE);
         }
 
         Toast.makeText(
@@ -1748,11 +1431,9 @@ public class MainActivity extends Activity {
         if (minutes < 60) {
             return minutes + " мин.";
         }
-
         if (minutes % 60 == 0) {
             return (minutes / 60) + " ч.";
         }
-
         return (minutes / 60) + " ч. " + (minutes % 60) + " мин.";
     }
 
@@ -1785,11 +1466,9 @@ public class MainActivity extends Activity {
         if (checkSkippedBecauseOfVpn()) {
             return "Не проверен";
         }
-
         if (!prefs.contains(key)) {
             return "Ожидает";
         }
-
         return prefs.getBoolean(key, false)
                 ? "Доступен"
                 : "Недоступен";
@@ -1799,7 +1478,6 @@ public class MainActivity extends Activity {
         if (checkSkippedBecauseOfVpn() || !prefs.contains(key)) {
             return secondaryColor();
         }
-
         return prefs.getBoolean(key, false)
                 ? successColor()
                 : errorColor();
@@ -1811,9 +1489,7 @@ public class MainActivity extends Activity {
         }
 
         card.status.setText(availability(key));
-
         int color = availabilityColor(key);
-
         card.status.setTextColor(color);
         card.dot.setBackground(circleDrawable(color));
     }
@@ -1823,37 +1499,25 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String state = prefs.getString(
-                "state",
-                "Готов к проверке"
-        );
+        String state = prefs.getString("state", "Готов к проверке");
 
         if (statusText != null) {
             statusText.setText(state);
         }
-
         if (lastCheckText != null) {
             lastCheckText.setText(getLastCheckText());
         }
-
         if (stateDot != null) {
-            stateDot.setBackground(
-                    circleDrawable(stateColor(state))
-            );
+            stateDot.setBackground(circleDrawable(stateColor(state)));
         }
 
         updateServiceCard(googleCard, "google");
         updateServiceCard(yandexCard, "yandex");
         updateServiceCard(maxCard, "max");
 
-        String vpn = prefs.getString(
-                "vpn",
-                "VPN: неизвестно"
-        );
-
+        String vpn = prefs.getString("vpn", "VPN: неизвестно");
         if (vpnText != null) {
             vpnText.setText(vpn);
-
             vpnText.setTextColor(
                     vpn.contains("VPN обнаружен")
                             && !vpn.contains("VPN не обнаружен")
@@ -1878,7 +1542,6 @@ public class MainActivity extends Activity {
                             ? "Мониторинг включён · интервал " + interval
                             : "Мониторинг выключен"
             );
-
             monitorStatusText.setTextColor(
                     enabled ? successColor() : secondaryColor()
             );
@@ -1886,7 +1549,6 @@ public class MainActivity extends Activity {
 
         if (monitorSwitch != null
                 && monitorSwitch.isChecked() != enabled) {
-
             updatingSwitch = true;
             monitorSwitch.setChecked(enabled);
             updatingSwitch = false;
@@ -1895,14 +1557,12 @@ public class MainActivity extends Activity {
 
     private String getLastCheckText() {
         long timestamp = prefs.getLong("last_check", 0L);
-
         if (timestamp <= 0L) {
             return "Ещё не проверяли";
         }
 
         String time = DateFormat.getTimeFormat(this)
                 .format(new Date(timestamp));
-
         return "Последняя проверка · " + time;
     }
 
@@ -1910,44 +1570,33 @@ public class MainActivity extends Activity {
         if (state == null) {
             return accent();
         }
-
         if (state.contains("выключены")) {
             return successColor();
         }
-
         if (state.contains("включены")
                 || state.contains("ограничен")
                 || state.contains("Отключите VPN")) {
             return warningColor();
         }
-
         if (state.contains("недоступен")
                 || state.contains("недоступна")
                 || state.contains("Ошибка")) {
             return errorColor();
         }
-
         return accent();
     }
 
     private GradientDrawable circleDrawable(int color) {
         GradientDrawable drawable = new GradientDrawable();
-
         drawable.setShape(GradientDrawable.OVAL);
         drawable.setColor(color);
-
         return drawable;
     }
 
-    private GradientDrawable roundDrawable(
-            int color,
-            int radius
-    ) {
+    private GradientDrawable roundDrawable(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
-
         drawable.setColor(color);
         drawable.setCornerRadius(radius);
-
         return drawable;
     }
 
@@ -1966,65 +1615,24 @@ public class MainActivity extends Activity {
                         + 0.587 * Color.green(color)
                         + 0.114 * Color.blue(color)
         ) / 255.0;
-
         return luminance > 0.68;
     }
 
-    private void sendHyperIslandTest() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel =
-                    new NotificationChannel(
-                            CHANNEL,
-                            "Тест HyperIsland",
-                            NotificationManager.IMPORTANCE_HIGH
-                    );
+    private String getAppVersionName() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return getPackageManager()
+                        .getPackageInfo(
+                                getPackageName(),
+                                android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                        ).versionName;
+            }
 
-            NotificationManager manager =
-                    getSystemService(NotificationManager.class);
-
-            manager.createNotificationChannel(channel);
+            return getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "1.7";
         }
-
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(
-                Manifest.permission.POST_NOTIFICATIONS
-        ) != PackageManager.PERMISSION_GRANTED) {
-
-            requestNotificationPermission();
-
-            Toast.makeText(
-                    this,
-                    "Разреши уведомления и повтори тест",
-                    Toast.LENGTH_LONG
-            ).show();
-
-            return;
-        }
-
-        android.app.Notification notification =
-                new NotificationCompat.Builder(this, CHANNEL)
-                        .setSmallIcon(android.R.drawable.ic_dialog_info)
-                        .setContentTitle("WhiteList Checker Alpha")
-                        .setContentText(
-                                "Тестовое уведомление HyperIsland"
-                        )
-                        .setPriority(
-                                NotificationCompat.PRIORITY_HIGH
-                        )
-                        .setAutoCancel(true)
-                        .build();
-
-        NotificationManager manager =
-                (NotificationManager)
-                        getSystemService(NOTIFICATION_SERVICE);
-
-        manager.notify(777, notification);
-
-        Toast.makeText(
-                this,
-                "Тестовое уведомление отправлено",
-                Toast.LENGTH_SHORT
-        ).show();
     }
 
     @Override
