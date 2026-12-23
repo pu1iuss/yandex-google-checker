@@ -17,6 +17,12 @@ struct SettingsView: View {
                         Text("Светлая").tag("light")
                         Text("Тёмная").tag("dark")
                     }
+
+                    NavigationLink {
+                        AppearanceSettingsView()
+                    } label: {
+                        Label("Цвет приложения", systemImage: "paintpalette")
+                    }
                 }
 
                 Section("Проверки") {
@@ -45,11 +51,7 @@ struct SettingsView: View {
                 }
 
                 Section("О приложении") {
-                    LabeledContent(
-                        "Название",
-                        value: "WhiteList Checker Alpha"
-                    )
-
+                    LabeledContent("Название", value: "WhiteList Checker Alpha")
                     LabeledContent("Версия", value: "1.0")
                 }
             }
