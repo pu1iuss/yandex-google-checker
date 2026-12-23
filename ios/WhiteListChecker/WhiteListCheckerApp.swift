@@ -1,3 +1,4 @@
+
 import SwiftUI
 
 @main
@@ -24,6 +25,10 @@ struct WhiteListCheckerApp: App {
             ContentView()
                 .environmentObject(model)
                 .preferredColorScheme(preferredScheme)
+                .task {
+                    await model.checkAll()
+                    model.startMonitoring()
+                }
         }
     }
 }
