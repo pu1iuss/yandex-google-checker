@@ -27,15 +27,22 @@ public final class ChangelogDialog {
         }
     }
 
-    /*
-     * Новые версии добавляем сюда.
-     * Самую свежую версию записываем первой.
-     */
     private static final Release[] RELEASES = {
             new Release(
+                    "1.7",
+                    "Обновлён фон: добавлены редкие звёздочки, круги и квадраты.",
+                    "Обновлена иконка приложения и значок уведомлений.",
+                    "Обновлена типографика главного экрана.",
+                    "Улучшены уведомления со статусами Google, Яндекса и MAX.",
+                    "Добавлена настройка уведомлений для HyperBridge."
+            ),
+            new Release(
                     "1.6",
-                    "Добавлен раздел истории изменений.",
-                    "Подготовлена структура для истории следующих обновлений."
+                    "Обновление оформления Material You.",
+                    "Анимации переходов между разделами.",
+                    "Исправление отображения нижней панели навигации.",
+                    "Добавлены ссылки на каналы MAX и Telegram.",
+                    "Добавлен раздел истории изменений."
             )
     };
 
@@ -71,7 +78,6 @@ public final class ChangelogDialog {
             boolean bold
     ) {
         TextView text = new TextView(activity);
-
         text.setText(value);
         text.setTextSize(size);
         text.setTextColor(color);
@@ -79,7 +85,6 @@ public final class ChangelogDialog {
         if (bold) {
             text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
-
         return text;
     }
 
@@ -94,19 +99,15 @@ public final class ChangelogDialog {
         ).getBoolean("dark_theme", true);
 
         int accent = accent(activity);
-
         int background = dark
                 ? Color.rgb(19, 20, 27)
                 : Color.rgb(247, 247, 251);
-
         int surface = dark
                 ? Color.rgb(31, 32, 41)
                 : Color.WHITE;
-
         int foreground = dark
                 ? Color.rgb(245, 245, 250)
                 : Color.rgb(30, 31, 39);
-
         int secondary = dark
                 ? Color.rgb(175, 177, 190)
                 : Color.rgb(105, 108, 121);
@@ -134,7 +135,6 @@ public final class ChangelogDialog {
 
         for (Release release : RELEASES) {
             MaterialCardView card = new MaterialCardView(activity);
-
             card.setRadius(dp(activity, 20));
             card.setCardElevation(0f);
             card.setCardBackgroundColor(surface);
@@ -163,7 +163,6 @@ public final class ChangelogDialog {
                     accent,
                     true
             );
-
             content.addView(version);
 
             TextView description = makeText(
@@ -179,7 +178,6 @@ public final class ChangelogDialog {
                             ViewGroup.LayoutParams.WRAP_CONTENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT
                     );
-
             descriptionParams.topMargin = dp(activity, 9);
             content.addView(description, descriptionParams);
 
@@ -191,7 +189,6 @@ public final class ChangelogDialog {
                         foreground,
                         false
                 );
-
                 item.setLineSpacing(dp(activity, 3), 1f);
 
                 LinearLayout.LayoutParams itemParams =
@@ -199,7 +196,6 @@ public final class ChangelogDialog {
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.WRAP_CONTENT
                         );
-
                 itemParams.topMargin = dp(activity, 8);
                 content.addView(item, itemParams);
             }
@@ -211,7 +207,6 @@ public final class ChangelogDialog {
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT
                     );
-
             cardParams.bottomMargin = dp(activity, 12);
             container.addView(card, cardParams);
         }
