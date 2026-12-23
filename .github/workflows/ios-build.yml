@@ -1,0 +1,39 @@
+
+name: iOS Build
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-build.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build WhiteList Checker
+    runs-on: macos-15
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/project.yml --project ios/WhiteListChecker.xcodeproj
+
+      - name: Build iOS app
+        run: |
+          xcodebuild \
+            -project ios/WhiteListChecker.xcodeproj \
+            -scheme WhiteListChecker \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
