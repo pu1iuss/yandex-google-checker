@@ -1,9 +1,12 @@
 
 import Foundation
+import Combine
 import Network
 
 @MainActor
 final class NetworkMonitor: ObservableObject {
+
+    static let shared = NetworkMonitor()
 
     @Published var connectionType = "Определение подключения..."
     @Published var isCellular = false
@@ -11,10 +14,15 @@ final class NetworkMonitor: ObservableObject {
 
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "WhiteListChecker.NetworkMonitor")
+    private var isStarted = false
+
+    private init() {}
 
     func startMonitoring() {
-        monitor.pathUpdateHandler = { [weak self] path in
+        guard !isStarted else { return }
+        isStarted = true
 
+        monitor.pathUpdateHandler = { [weak self] path in
             let connected = path.status == .satisfied
             let cellular = connected && path.usesInterfaceType(.cellular)
             let wifi = connected && path.usesInterfaceType(.wifi)
@@ -36,9 +44,5 @@ final class NetworkMonitor: ObservableObject {
         }
 
         monitor.start(queue: queue)
-    }
-
-    func stopMonitoring() {
-        monitor.cancel()
     }
 }
