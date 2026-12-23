@@ -4,6 +4,8 @@ import SwiftUI
 struct ContentView: View {
 
     @EnvironmentObject var model: CheckerViewModel
+    @EnvironmentObject var networkMonitor: NetworkMonitor
+
     @State private var showSettings = false
 
     @AppStorage("accentColor")
@@ -38,6 +40,9 @@ struct ContentView: View {
                 ScrollView {
                     VStack(spacing: 22) {
                         header
+
+                        connectionCard
+
                         overallStatusCard
 
                         ForEach(model.services) { service in
@@ -46,10 +51,19 @@ struct ContentView: View {
 
                         checkButton
 
-                        if let date = model.lastCheckDate {
-                            Text("Последняя проверка: \(date.formatted(date: .omitted, time: .shortened))")
+                        if !model.networkMessage.isEmpty {
+                            Text(model.networkMessage)
                                 .font(.footnote)
-                                .foregroundColor(.white.opacity(0.65))
+                                .foregroundColor(.white.opacity(0.8))
+                                .multilineTextAlignment(.center)
+                        }
+
+                        if let date = model.lastCheckDate {
+                            Text(
+                                "Последняя проверка: \(date.formatted(date: .omitted, time: .shortened))"
+                            )
+                            .font(.footnote)
+                            .foregroundColor(.white.opacity(0.65))
                         }
                     }
                     .padding()
@@ -94,6 +108,48 @@ struct ContentView: View {
         .padding(.top, 25)
     }
 
+    private var connectionCard: some View {
+        HStack(spacing: 14) {
+            Image(systemName: connectionIcon)
+                .font(.system(size: 25))
+                .foregroundColor(.white)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Тип подключения")
+                    .font(.headline)
+                    .foregroundColor(.white.opacity(0.7))
+
+                Text(networkMonitor.connectionType)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+            }
+
+            Spacer()
+
+            Circle()
+                .fill(networkMonitor.isCellular ? .green : .orange)
+                .frame(width: 12, height: 12)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(.white.opacity(0.15), lineWidth: 1)
+        }
+    }
+
+    private var connectionIcon: String {
+        if networkMonitor.isCellular {
+            return "antenna.radiowaves.left.and.right"
+        } else if networkMonitor.connectionType == "Wi-Fi" {
+            return "wifi"
+        } else {
+            return "network.slash"
+        }
+    }
+
     private var overallStatusCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Общий статус")
@@ -107,6 +163,10 @@ struct ContentView: View {
             if model.isChecking {
                 ProgressView()
                     .tint(.white)
+
+                Text("Проверка сервисов...")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.7))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,7 +219,8 @@ struct ContentView: View {
         } label: {
             HStack {
                 if model.isChecking {
-                    ProgressView().tint(.white)
+                    ProgressView()
+                        .tint(.white)
                 } else {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -179,22 +240,29 @@ struct ContentView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: 18))
         }
-        .disabled(model.isChecking)
+        .disabled(model.isChecking || !networkMonitor.isCellular)
+        .opacity(networkMonitor.isCellular ? 1 : 0.55)
     }
 
     private func statusText(_ available: Bool?) -> String {
         switch available {
-        case true: return "Доступен"
-        case false: return "Недоступен"
-        case nil: return "Ожидание проверки"
+        case true:
+            return "Доступен"
+        case false:
+            return "Недоступен"
+        case nil:
+            return "Ожидание проверки"
         }
     }
 
     private func statusColor(_ available: Bool?) -> Color {
         switch available {
-        case true: return .green
-        case false: return .red
-        case nil: return .gray
+        case true:
+            return .green
+        case false:
+            return .red
+        case nil:
+            return .gray
         }
     }
 }
