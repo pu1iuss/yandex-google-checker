@@ -1,6 +1,7 @@
+
 import Foundation
 import SwiftUI
-import Network
+import UserNotifications
 
 struct ServiceStatus: Identifiable {
     let id: String
@@ -25,13 +26,35 @@ final class CheckerViewModel: ObservableObject {
     @AppStorage("checkInterval")
     var checkInterval = 5
 
+    @AppStorage("notificationsEnabled")
+    var notificationsEnabled = false
+
     private var timer: Timer?
+    private var previousStatus: String?
 
     private let urls: [String: URL] = [
         "google": URL(string: "https://www.google.com/generate_204")!,
         "yandex": URL(string: "https://ya.ru/")!,
         "max": URL(string: "https://max.ru/")!
     ]
+
+    func setNotificationsEnabled(_ enabled: Bool) async {
+        if enabled {
+            let center = UNUserNotificationCenter.current()
+
+            do {
+                let granted = try await center.requestAuthorization(
+                    options: [.alert, .sound, .badge]
+                )
+
+                notificationsEnabled = granted
+            } catch {
+                notificationsEnabled = false
+            }
+        } else {
+            notificationsEnabled = false
+        }
+    }
 
     func checkAll() async {
         guard !isChecking else { return }
@@ -46,7 +69,10 @@ final class CheckerViewModel: ObservableObject {
             var request = URLRequest(url: url)
             request.timeoutInterval = 10
             request.cachePolicy = .reloadIgnoringLocalCacheData
-            request.setValue("WhiteListChecker/1.0", forHTTPHeaderField: "User-Agent")
+            request.setValue(
+                "WhiteListChecker/1.0",
+                forHTTPHeaderField: "User-Agent"
+            )
 
             do {
                 let (_, response) = try await URLSession.shared.data(for: request)
@@ -74,17 +100,45 @@ final class CheckerViewModel: ObservableObject {
         let yandex = services.first { $0.id == "yandex" }?.isAvailable
         let max = services.first { $0.id == "max" }?.isAvailable
 
+        let newStatus: String
+
         if google == true && yandex == true && max == true {
-            overallStatus = "Белые списки выключены"
+            newStatus = "Белые списки выключены"
         } else if google == false && yandex == true && max == true {
-            overallStatus = "Белые списки включены"
+            newStatus = "Белые списки включены"
         } else if google == false && yandex == false && max == true {
-            overallStatus = "Интернет ограничен"
+            newStatus = "Интернет ограничен"
         } else if google == false && yandex == false && max == false {
-            overallStatus = "Интернет недоступен"
+            newStatus = "Интернет недоступен"
         } else {
-            overallStatus = "Не удалось определить состояние"
+            newStatus = "Не удалось определить состояние"
         }
+
+        overallStatus = newStatus
+
+        if let oldStatus = previousStatus,
+           oldStatus != newStatus {
+            sendNotification(newStatus)
+        }
+
+        previousStatus = newStatus
+    }
+
+    private func sendNotification(_ status: String) {
+        guard notificationsEnabled else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "WhiteList Checker Alpha"
+        content.body = "Состояние сети изменилось: \(status)"
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: UUID().uuidString,
+            content: content,
+            trigger: nil
+        )
+
+        UNUserNotificationCenter.current().add(request)
     }
 
     func startMonitoring() {
