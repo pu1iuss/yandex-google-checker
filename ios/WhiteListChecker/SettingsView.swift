@@ -1,12 +1,12 @@
+
 import SwiftUI
 
 struct SettingsView: View {
 
+    @EnvironmentObject var model: CheckerViewModel
+
     @AppStorage("appearance")
     private var appearance = "system"
-
-    @AppStorage("checkInterval")
-    private var checkInterval = 5
 
     var body: some View {
         NavigationView {
@@ -17,24 +17,26 @@ struct SettingsView: View {
                         Text("Светлая").tag("light")
                         Text("Тёмная").tag("dark")
                     }
-                    .pickerStyle(.menu)
                 }
 
                 Section("Проверки") {
                     Stepper(
-                        "Интервал: \(checkInterval) мин.",
-                        value: $checkInterval,
+                        "Интервал: \(model.checkInterval) мин.",
+                        value: Binding(
+                            get: { model.checkInterval },
+                            set: { model.updateInterval($0) }
+                        ),
                         in: 1...1440
                     )
+
+                    Text("От 1 минуты до 24 часов")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
 
-                Section {
-                    HStack {
-                        Text("WhiteList Checker Alpha")
-                        Spacer()
-                        Text("1.0")
-                            .foregroundColor(.secondary)
-                    }
+                Section("О приложении") {
+                    LabeledContent("Название", value: "WhiteList Checker Alpha")
+                    LabeledContent("Версия", value: "1.0")
                 }
             }
             .navigationTitle("Настройки")
