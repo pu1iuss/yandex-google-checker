@@ -6,12 +6,27 @@ struct ContentView: View {
     @EnvironmentObject var model: CheckerViewModel
     @State private var showSettings = false
 
+    @AppStorage("accentColor")
+    private var accentColor = "purple"
+
+    private var accent: Color {
+        switch accentColor {
+        case "blue": return .blue
+        case "cyan": return .cyan
+        case "pink": return .pink
+        case "red": return .red
+        case "green": return .green
+        case "orange": return .orange
+        default: return .purple
+        }
+    }
+
     var body: some View {
         NavigationView {
             ZStack {
                 LinearGradient(
                     colors: [
-                        Color(red: 0.20, green: 0.15, blue: 0.45),
+                        accent.opacity(0.65),
                         Color(red: 0.10, green: 0.12, blue: 0.30),
                         Color(red: 0.05, green: 0.06, blue: 0.16)
                     ],
@@ -55,9 +70,11 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showSettings) {
                 SettingsView()
+                    .environmentObject(model)
             }
         }
         .preferredColorScheme(nil)
+        .tint(accent)
     }
 
     private var header: some View {
@@ -155,7 +172,7 @@ struct ContentView: View {
             .padding(17)
             .background(
                 LinearGradient(
-                    colors: [.purple, .blue],
+                    colors: [accent, .blue],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
