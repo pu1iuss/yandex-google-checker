@@ -22,6 +22,7 @@ final class CheckerViewModel: ObservableObject {
     @Published var isChecking = false
     @Published var overallStatus = "Ожидание проверки"
     @Published var lastCheckDate: Date?
+    @Published var networkMessage = ""
 
     @AppStorage("checkInterval")
     var checkInterval = 5
@@ -46,7 +47,6 @@ final class CheckerViewModel: ObservableObject {
                 let granted = try await center.requestAuthorization(
                     options: [.alert, .sound, .badge]
                 )
-
                 notificationsEnabled = granted
             } catch {
                 notificationsEnabled = false
@@ -59,6 +59,12 @@ final class CheckerViewModel: ObservableObject {
     func checkAll() async {
         guard !isChecking else { return }
 
+        guard NetworkMonitor.shared.isCellular else {
+            networkMessage = NetworkMonitor.shared.connectionType
+            return
+        }
+
+        networkMessage = ""
         isChecking = true
 
         for index in services.indices {
@@ -116,8 +122,7 @@ final class CheckerViewModel: ObservableObject {
 
         overallStatus = newStatus
 
-        if let oldStatus = previousStatus,
-           oldStatus != newStatus {
+        if let oldStatus = previousStatus, oldStatus != newStatus {
             sendNotification(newStatus)
         }
 
