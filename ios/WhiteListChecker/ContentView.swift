@@ -1,8 +1,10 @@
+
 import SwiftUI
 
 struct ContentView: View {
 
     @EnvironmentObject var model: CheckerViewModel
+    @State private var showSettings = false
 
     var body: some View {
         NavigationView {
@@ -20,9 +22,7 @@ struct ContentView: View {
 
                 ScrollView {
                     VStack(spacing: 22) {
-
                         header
-
                         overallStatusCard
 
                         ForEach(model.services) { service in
@@ -40,9 +40,24 @@ struct ContentView: View {
                     .padding()
                 }
             }
-            .navigationBarHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.title3)
+                            .foregroundColor(.white)
+                    }
+                }
+            }
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+            }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(nil)
     }
 
     private var header: some View {
@@ -127,8 +142,7 @@ struct ContentView: View {
         } label: {
             HStack {
                 if model.isChecking {
-                    ProgressView()
-                        .tint(.white)
+                    ProgressView().tint(.white)
                 } else {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -153,23 +167,17 @@ struct ContentView: View {
 
     private func statusText(_ available: Bool?) -> String {
         switch available {
-        case true:
-            return "Доступен"
-        case false:
-            return "Недоступен"
-        case nil:
-            return "Ожидание проверки"
+        case true: return "Доступен"
+        case false: return "Недоступен"
+        case nil: return "Ожидание проверки"
         }
     }
 
     private func statusColor(_ available: Bool?) -> Color {
         switch available {
-        case true:
-            return .green
-        case false:
-            return .red
-        case nil:
-            return .gray
+        case true: return .green
+        case false: return .red
+        case nil: return .gray
         }
     }
 }
