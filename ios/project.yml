@@ -1,0 +1,31 @@
+name: WhiteListChecker
+
+options:
+  bundleIdPrefix: com.pu1iuss
+  deploymentTarget:
+    iOS: "15.0"
+
+targets:
+  WhiteListChecker:
+    type: application
+    platform: iOS
+
+    sources:
+      - path: WhiteListChecker
+
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pu1iuss.whitelistchecker
+        PRODUCT_NAME: WhiteListChecker
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "WhiteList Checker Alpha"
+        INFOPLIST_KEY_UIUserInterfaceStyle: Automatic
+        CODE_SIGN_STYLE: Automatic
+
+    scheme:
+      gatherCoverageData: false
