@@ -41,12 +41,10 @@ final class CheckerViewModel: ObservableObject {
 
     func setNotificationsEnabled(_ enabled: Bool) async {
         if enabled {
-            let center = UNUserNotificationCenter.current()
-
             do {
-                let granted = try await center.requestAuthorization(
-                    options: [.alert, .sound, .badge]
-                )
+                let granted = try await UNUserNotificationCenter.current()
+                    .requestAuthorization(options: [.alert, .sound, .badge])
+
                 notificationsEnabled = granted
             } catch {
                 notificationsEnabled = false
@@ -59,8 +57,17 @@ final class CheckerViewModel: ObservableObject {
     func checkAll() async {
         guard !isChecking else { return }
 
+        VPNMonitor.shared.refreshStatus()
+
+        if VPNMonitor.shared.isVPNActive == true {
+            networkMessage = "Проверка приостановлена: обнаружен VPN."
+            return
+        }
+
         guard NetworkMonitor.shared.isCellular else {
-            networkMessage = NetworkMonitor.shared.connectionType
+            networkMessage = NetworkMonitor.shared.connectionType == "Wi-Fi"
+                ? "Проверка доступна только через мобильную сеть."
+                : "Мобильная сеть недоступна."
             return
         }
 
@@ -68,6 +75,13 @@ final class CheckerViewModel: ObservableObject {
         isChecking = true
 
         for index in services.indices {
+            VPNMonitor.shared.refreshStatus()
+
+            if VPNMonitor.shared.isVPNActive == true {
+                networkMessage = "Проверка остановлена: обнаружен VPN."
+                break
+            }
+
             let id = services[index].id
 
             guard let url = urls[id] else { continue }
