@@ -28,14 +28,28 @@ struct SettingsView: View {
                         ),
                         in: 1...1440
                     )
+                }
 
-                    Text("От 1 минуты до 24 часов")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                Section("Уведомления") {
+                    Toggle(
+                        "Уведомлять об изменениях",
+                        isOn: Binding(
+                            get: { model.notificationsEnabled },
+                            set: { enabled in
+                                Task {
+                                    await model.setNotificationsEnabled(enabled)
+                                }
+                            }
+                        )
+                    )
                 }
 
                 Section("О приложении") {
-                    LabeledContent("Название", value: "WhiteList Checker Alpha")
+                    LabeledContent(
+                        "Название",
+                        value: "WhiteList Checker Alpha"
+                    )
+
                     LabeledContent("Версия", value: "1.0")
                 }
             }
