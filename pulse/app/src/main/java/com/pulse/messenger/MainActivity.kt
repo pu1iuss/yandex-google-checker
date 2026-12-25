@@ -1,9 +1,18 @@
 
 package com.pulse.messenger
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -14,9 +23,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
@@ -34,10 +45,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +79,63 @@ private enum class PulsePage { CHATS, PROFILE, SETTINGS }
 
 @Composable
 private fun PulseApp() {
+    val context = LocalContext.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, PulseServerService::class.java)
+                    .setAction(PulseServerService.ACTION_START)
+            )
+        } else {
+            Toast.makeText(
+                context,
+                "Для запуска Pulse Server разреши уведомления приложения.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    val startPulseServer = {
+        val serviceIntent = Intent(context, PulseServerService::class.java)
+            .setAction(PulseServerService.ACTION_START)
+
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            ContextCompat.startForegroundService(context, serviceIntent)
+        }
+    }
+
+    val stopPulseServer = {
+        context.startService(
+            Intent(context, PulseServerService::class.java)
+                .setAction(PulseServerService.ACTION_STOP)
+        )
+    }
+
+    val openAppSettings = {
+        try {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null)
+                )
+            )
+        } catch (_: Exception) {
+            Toast.makeText(context, "Не удалось открыть настройки приложения.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     var darkTheme by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf(PulsePage.CHATS) }
     var selectedChat by remember { mutableStateOf<PulseChat?>(null) }
@@ -137,7 +207,13 @@ private fun PulseApp() {
                         onBioChange = { bio = it },
                         onThemeChange = { darkTheme = it },
                         onPageChange = { page = it },
-                        onChatClick = { selectedChat = it }
+                        onChatClick = { selectedChat = it },
+                        serverRunning = PulseServerStatus.isRunning,
+                        serverStatus = PulseServerStatus.statusText,
+                        serverAddress = PulseServerStatus.address,
+                        onStartServer = startPulseServer,
+                        onStopServer = stopPulseServer,
+                        onOpenAppSettings = openAppSettings
                     )
                 }
             }
@@ -160,7 +236,13 @@ private fun MainScreen(
     onBioChange: (String) -> Unit,
     onThemeChange: (Boolean) -> Unit,
     onPageChange: (PulsePage) -> Unit,
-    onChatClick: (PulseChat) -> Unit
+    onChatClick: (PulseChat) -> Unit,
+    serverRunning: Boolean,
+    serverStatus: String,
+    serverAddress: String,
+    onStartServer: () -> Unit,
+    onStopServer: () -> Unit,
+    onOpenAppSettings: () -> Unit
 ) {
     Column(
         Modifier
@@ -228,7 +310,16 @@ private fun MainScreen(
                     onBioChange = onBioChange
                 )
                 PulsePage.SETTINGS -> SettingsPage(
-                    foreground, secondary, darkTheme, onThemeChange
+                    foreground = foreground,
+                    secondary = secondary,
+                    darkTheme = darkTheme,
+                    onThemeChange = onThemeChange,
+                    serverRunning = serverRunning,
+                    serverStatus = serverStatus,
+                    serverAddress = serverAddress,
+                    onStartServer = onStartServer,
+                    onStopServer = onStopServer,
+                    onOpenAppSettings = onOpenAppSettings
                 )
             }
         }
@@ -673,9 +764,19 @@ private fun SettingsPage(
     foreground: Color,
     secondary: Color,
     darkTheme: Boolean,
-    onThemeChange: (Boolean) -> Unit
+    onThemeChange: (Boolean) -> Unit,
+    serverRunning: Boolean,
+    serverStatus: String,
+    serverAddress: String,
+    onStartServer: () -> Unit,
+    onStopServer: () -> Unit,
+    onOpenAppSettings: () -> Unit
 ) {
-    Column {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+    ) {
         Text("Внешний вид", color = foreground, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
 
@@ -722,8 +823,104 @@ private fun SettingsPage(
             Column {
                 Text("О приложении", color = foreground, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
-                Text("Pulse Messenger Alpha 1.0", color = secondary, fontSize = 13.sp)
-                Text("Первая тестовая версия", color = secondary, fontSize = 12.sp)
+                Text("Pulse Messenger Alpha 1.1", color = secondary, fontSize = 13.sp)
+                Text("Предварительная версия с Pulse Server", color = secondary, fontSize = 12.sp)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        GlassPanel(darkTheme = darkTheme) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(if (serverRunning) Color(0xFF39D98A) else Color(0xFF888495))
+                    )
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Сервер Pulse",
+                            color = foreground,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            if (serverRunning) "Работает на этом телефоне" else "Остановлен",
+                            color = secondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Text(
+                        if (serverRunning) "ONLINE" else "OFFLINE",
+                        color = if (serverRunning) Color(0xFF39D98A) else secondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(serverStatus, color = secondary, fontSize = 12.sp)
+
+                if (serverAddress.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Адрес в локальной сети:", color = secondary, fontSize = 11.sp)
+                    Text(
+                        serverAddress,
+                        color = foreground,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Проверка: " + serverAddress + "/health",
+                        color = secondary,
+                        fontSize = 11.sp
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Button(
+                    onClick = {
+                        if (serverRunning) onStopServer() else onStartServer()
+                    },
+                    enabled = serverStatus != "Запускается...",
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (serverRunning) Color(0xFFB94A55) else Purple
+                    )
+                ) {
+                    Text(
+                        when {
+                            serverRunning -> "Остановить сервер"
+                            serverStatus == "Запускается..." -> "Запускается..."
+                            else -> "Запустить сервер"
+                        }
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenAppSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Настройки приложения Android")
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Для фоновой работы проверь настройки батареи и разреши Pulse работу без ограничений, если такая настройка доступна на устройстве. Android всё равно может временно ограничивать сеть.",
+                    color = secondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    "Сейчас доступна только проверка сервера. Передача реальных сообщений появится после добавления защищённого API и системы аккаунтов.",
+                    color = secondary,
+                    fontSize = 11.sp
+                )
             }
         }
     }
