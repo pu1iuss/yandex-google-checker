@@ -21,7 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -32,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,9 +42,7 @@ import androidx.compose.ui.unit.sp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            PulseApp()
-        }
+        setContent { PulseApp() }
     }
 }
 
@@ -59,22 +60,19 @@ private data class PulseChat(
     val online: Boolean = false
 )
 
-private data class PulseMessage(
-    val text: String,
-    val mine: Boolean
-)
+private data class PulseMessage(val text: String, val mine: Boolean)
 
-private enum class PulsePage {
-    CHATS,
-    PROFILE,
-    SETTINGS
-}
+private enum class PulsePage { CHATS, PROFILE, SETTINGS }
 
 @Composable
 private fun PulseApp() {
     var darkTheme by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf(PulsePage.CHATS) }
     var selectedChat by remember { mutableStateOf<PulseChat?>(null) }
+
+    var profileName by remember { mutableStateOf("Пользователь Pulse") }
+    var username by remember { mutableStateOf("pulse_user") }
+    var bio by remember { mutableStateOf("Новый пользователь Pulse") }
 
     val chats = remember {
         mutableStateListOf(
@@ -85,7 +83,6 @@ private fun PulseApp() {
         )
     }
 
-    val background = if (darkTheme) DarkBackground else LightBackground
     val foreground = if (darkTheme) Color.White else Color(0xFF202033)
     val secondary = if (darkTheme) Color(0xFFB8B4C9) else Color(0xFF777287)
 
@@ -111,32 +108,18 @@ private fun PulseApp() {
         }
     ) {
         Box(
-            modifier = Modifier
+            Modifier
                 .fillMaxSize()
-                .background(background)
+                .background(if (darkTheme) DarkBackground else LightBackground)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(260.dp)
-                    .offset(x = 190.dp, y = (-100).dp)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(Purple.copy(alpha = 0.30f), Color.Transparent)
-                        )
-                    )
-            )
-
             AnimatedContent(
                 targetState = selectedChat,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "Pulse navigation"
+                label = "Navigation"
             ) { chat ->
                 if (chat != null) {
                     ChatScreen(
-                        chat = chat,
-                        darkTheme = darkTheme,
-                        foreground = foreground,
-                        secondary = secondary,
+                        chat, darkTheme, foreground, secondary,
                         onBack = { selectedChat = null }
                     )
                 } else {
@@ -146,6 +129,12 @@ private fun PulseApp() {
                         darkTheme = darkTheme,
                         foreground = foreground,
                         secondary = secondary,
+                        profileName = profileName,
+                        username = username,
+                        bio = bio,
+                        onProfileNameChange = { profileName = it },
+                        onUsernameChange = { username = it },
+                        onBioChange = { bio = it },
                         onThemeChange = { darkTheme = it },
                         onPageChange = { page = it },
                         onChatClick = { selectedChat = it }
@@ -163,12 +152,18 @@ private fun MainScreen(
     darkTheme: Boolean,
     foreground: Color,
     secondary: Color,
+    profileName: String,
+    username: String,
+    bio: String,
+    onProfileNameChange: (String) -> Unit,
+    onUsernameChange: (String) -> Unit,
+    onBioChange: (String) -> Unit,
     onThemeChange: (Boolean) -> Unit,
     onPageChange: (PulsePage) -> Unit,
     onChatClick: (PulseChat) -> Unit
 ) {
     Column(
-        modifier = Modifier
+        Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -177,10 +172,10 @@ private fun MainScreen(
         Spacer(Modifier.height(12.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     "PULSE",
                     color = foreground,
@@ -188,7 +183,6 @@ private fun MainScreen(
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 3.sp
                 )
-
                 Text(
                     when (page) {
                         PulsePage.CHATS -> "Твои разговоры"
@@ -201,18 +195,13 @@ private fun MainScreen(
             }
 
             Box(
-                modifier = Modifier
+                Modifier
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(Purple, Blue))),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    "P",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("P", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -222,14 +211,22 @@ private fun MainScreen(
             targetState = page,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "Page"
-        ) { currentPage ->
-            when (currentPage) {
+        ) { current ->
+            when (current) {
                 PulsePage.CHATS -> ChatsPage(
                     chats, foreground, secondary, darkTheme, onChatClick
                 )
-
-                PulsePage.PROFILE -> ProfilePage(foreground, secondary)
-
+                PulsePage.PROFILE -> ProfilePage(
+                    foreground = foreground,
+                    secondary = secondary,
+                    darkTheme = darkTheme,
+                    profileName = profileName,
+                    username = username,
+                    bio = bio,
+                    onProfileNameChange = onProfileNameChange,
+                    onUsernameChange = onUsernameChange,
+                    onBioChange = onBioChange
+                )
                 PulsePage.SETTINGS -> SettingsPage(
                     foreground, secondary, darkTheme, onThemeChange
                 )
@@ -239,11 +236,7 @@ private fun MainScreen(
         Spacer(Modifier.weight(1f))
 
         NavigationBar(
-            containerColor = if (darkTheme) {
-                Color(0xFF211F32).copy(alpha = 0.95f)
-            } else {
-                Color.White.copy(alpha = 0.95f)
-            },
+            containerColor = if (darkTheme) Color(0xFF211F32) else Color.White,
             modifier = Modifier.clip(
                 RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
             )
@@ -254,14 +247,12 @@ private fun MainScreen(
                 icon = { Icon(Icons.Default.Chat, contentDescription = "Чаты") },
                 label = { Text("Чаты") }
             )
-
             NavigationBarItem(
                 selected = page == PulsePage.PROFILE,
                 onClick = { onPageChange(PulsePage.PROFILE) },
                 icon = { Icon(Icons.Default.Person, contentDescription = "Профиль") },
                 label = { Text("Профиль") }
             )
-
             NavigationBarItem(
                 selected = page == PulsePage.SETTINGS,
                 onClick = { onPageChange(PulsePage.SETTINGS) },
@@ -291,100 +282,72 @@ private fun ChatsPage(
         Spacer(Modifier.height(12.dp))
 
         GlassPanel(darkTheme = darkTheme) {
-            Text(
-                "Поиск чатов",
-                color = secondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(3.dp)
-            )
+            Text("Поиск чатов", color = secondary, fontSize = 13.sp)
         }
 
         Spacer(Modifier.height(12.dp))
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 12.dp)
-        ) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(chats, key = { it.id }) { chat ->
-                ChatItem(
-                    chat,
-                    foreground,
-                    secondary,
-                    darkTheme,
-                    onClick = { onChatClick(chat) }
-                )
+                GlassPanel(
+                    darkTheme = darkTheme,
+                    modifier = Modifier.clickable { onChatClick(chat) }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(chat.initials, 44)
+
+                        Spacer(Modifier.width(10.dp))
+
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                chat.name,
+                                color = foreground,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                chat.message,
+                                color = secondary,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(chat.time, color = secondary, fontSize = 10.sp)
+                            Spacer(Modifier.height(7.dp))
+                            if (chat.online) {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF39D98A))
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ChatItem(
-    chat: PulseChat,
-    foreground: Color,
-    secondary: Color,
-    darkTheme: Boolean,
-    onClick: () -> Unit
-) {
-    GlassPanel(
-        darkTheme = darkTheme,
-        modifier = Modifier.clickable { onClick() }
+private fun Avatar(initials: String, size: Int) {
+    Box(
+        Modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Purple, Blue))),
+        contentAlignment = Alignment.Center
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Purple, Blue))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    chat.initials,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            }
-
-            Spacer(Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    chat.name,
-                    color = foreground,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                )
-
-                Spacer(Modifier.height(3.dp))
-
-                Text(
-                    chat.message,
-                    color = secondary,
-                    fontSize = 12.sp,
-                    maxLines = 1
-                )
-            }
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    chat.time,
-                    color = secondary,
-                    fontSize = 10.sp
-                )
-
-                Spacer(Modifier.height(7.dp))
-
-                if (chat.online) {
-                    Box(
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF39D98A))
-                    )
-                }
-            }
-        }
+        Text(
+            initials.take(2).uppercase(),
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = (size / 2.7).sp
+        )
     }
 }
 
@@ -403,38 +366,24 @@ private fun ChatScreen(
             PulseMessage("Всё работает!", true)
         )
     }
-
     var input by remember { mutableStateOf("") }
 
     Column(
-        modifier = Modifier
+        Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 11.dp),
+            Modifier.fillMaxWidth().padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(
-                    Icons.Default.ArrowBack,
-                    contentDescription = "Назад",
-                    tint = foreground
-                )
+                Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = foreground)
             }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    chat.name,
-                    color = foreground,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
-                )
-
+            Column(Modifier.weight(1f)) {
+                Text(chat.name, color = foreground, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(
                     if (chat.online) "В сети" else "Pulse Messenger",
                     color = if (chat.online) Color(0xFF39D98A) else secondary,
@@ -444,19 +393,14 @@ private fun ChatScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 10.dp)
         ) {
-            items(messages) { message ->
-                MessageBubble(message, darkTheme)
-            }
+            items(messages) { MessageBubble(it, darkTheme) }
         }
 
-        GlassPanel(
-            darkTheme = darkTheme,
-            modifier = Modifier.padding(bottom = 8.dp)
-        ) {
+        GlassPanel(darkTheme, Modifier.padding(bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(
                     value = input,
@@ -464,20 +408,13 @@ private fun ChatScreen(
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     cursorBrush = SolidColor(Purple),
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        color = foreground,
-                        fontSize = 14.sp
-                    ),
-                    decorationBox = { innerTextField ->
+                    textStyle = TextStyle(color = foreground, fontSize = 14.sp),
+                    decorationBox = { inner ->
                         Box {
                             if (input.isEmpty()) {
-                                Text(
-                                    "Сообщение...",
-                                    color = secondary,
-                                    fontSize = 14.sp
-                                )
+                                Text("Сообщение...", color = secondary, fontSize = 14.sp)
                             }
-                            innerTextField()
+                            inner()
                         }
                     }
                 )
@@ -485,24 +422,20 @@ private fun ChatScreen(
                 Spacer(Modifier.width(9.dp))
 
                 Box(
-                    modifier = Modifier
+                    Modifier
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Purple, Blue)))
                         .clickable {
-                            val text = input.trim()
-                            if (text.isNotEmpty()) {
-                                messages.add(PulseMessage(text, true))
+                            val value = input.trim()
+                            if (value.isNotEmpty()) {
+                                messages.add(PulseMessage(value, true))
                                 input = ""
                             }
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Default.Send,
-                        contentDescription = "Отправить",
-                        tint = Color.White
-                    )
+                    Icon(Icons.Default.Send, contentDescription = "Отправить", tint = Color.White)
                 }
             }
         }
@@ -510,20 +443,13 @@ private fun ChatScreen(
 }
 
 @Composable
-private fun MessageBubble(
-    message: PulseMessage,
-    darkTheme: Boolean
-) {
+private fun MessageBubble(message: PulseMessage, darkTheme: Boolean) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.mine) {
-            Arrangement.End
-        } else {
-            Arrangement.Start
-        }
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start
     ) {
         Box(
-            modifier = Modifier
+            Modifier
                 .widthIn(max = 270.dp)
                 .clip(
                     RoundedCornerShape(
@@ -538,14 +464,8 @@ private fun MessageBubble(
                         Brush.linearGradient(listOf(Purple, Blue))
                     } else {
                         Brush.linearGradient(
-                            if (darkTheme) {
-                                listOf(
-                                    Color(0xFF302D45),
-                                    Color(0xFF25243A)
-                                )
-                            } else {
-                                listOf(Color.White, Color(0xFFEAE7F5))
-                            }
+                            if (darkTheme) listOf(Color(0xFF302D45), Color(0xFF25243A))
+                            else listOf(Color.White, Color(0xFFEAE7F5))
                         )
                     }
                 )
@@ -553,11 +473,7 @@ private fun MessageBubble(
         ) {
             Text(
                 message.text,
-                color = if (message.mine || darkTheme) {
-                    Color.White
-                } else {
-                    Color(0xFF252238)
-                },
+                color = if (message.mine || darkTheme) Color.White else Color(0xFF252238),
                 fontSize = 13.sp
             )
         }
@@ -567,51 +483,175 @@ private fun MessageBubble(
 @Composable
 private fun ProfilePage(
     foreground: Color,
-    secondary: Color
+    secondary: Color,
+    darkTheme: Boolean,
+    profileName: String,
+    username: String,
+    bio: String,
+    onProfileNameChange: (String) -> Unit,
+    onUsernameChange: (String) -> Unit,
+    onBioChange: (String) -> Unit
 ) {
+    var editing by remember { mutableStateOf(false) }
+
+    var editedName by remember(profileName) { mutableStateOf(profileName) }
+    var editedUsername by remember(username) { mutableStateOf(username) }
+    var editedBio by remember(bio) { mutableStateOf(bio) }
+
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
 
-        Box(
-            modifier = Modifier
-                .size(104.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Purple, Blue))),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "P",
-                color = Color.White,
-                fontSize = 46.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        Avatar(
+            initials = profileName.trim().take(1).ifEmpty { "P" },
+            size = 104
+        )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         Text(
-            "Пользователь Pulse",
+            profileName,
             color = foreground,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
         )
 
+        Text("@$username", color = secondary, fontSize = 13.sp)
+
         Spacer(Modifier.height(5.dp))
 
-        Text("@pulse_user", color = secondary, fontSize = 13.sp)
+        Text(bio, color = secondary, fontSize = 13.sp)
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(22.dp))
 
-        GlassPanel {
-            Column {
-                InfoLine("Имя", "Пользователь Pulse", foreground, secondary)
-                InfoLine("ID", "Будет назначен сервером", foreground, secondary)
-                InfoLine("Статус", "Новый пользователь", foreground, secondary)
+        GlassPanel(darkTheme = darkTheme) {
+            if (editing) {
+                Column {
+                    Text("Редактирование профиля", color = foreground, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(14.dp))
+
+                    ProfileInput(
+                        label = "Имя",
+                        value = editedName,
+                        onValueChange = { editedName = it },
+                        foreground = foreground,
+                        secondary = secondary
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    ProfileInput(
+                        label = "Username",
+                        value = editedUsername,
+                        onValueChange = {
+                            editedUsername = it
+                                .removePrefix("@")
+                                .filter { char -> char.isLetterOrDigit() || char == '_' }
+                        },
+                        foreground = foreground,
+                        secondary = secondary
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    ProfileInput(
+                        label = "О себе",
+                        value = editedBio,
+                        onValueChange = { editedBio = it },
+                        foreground = foreground,
+                        secondary = secondary
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Button(
+                        onClick = {
+                            if (editedName.isNotBlank() && editedUsername.isNotBlank()) {
+                                onProfileNameChange(editedName.trim())
+                                onUsernameChange(editedUsername.trim())
+                                onBioChange(editedBio.trim())
+                                editing = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Purple)
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Сохранить изменения")
+                    }
+
+                    TextButton(
+                        onClick = {
+                            editedName = profileName
+                            editedUsername = username
+                            editedBio = bio
+                            editing = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Отмена", color = secondary)
+                    }
+                }
+            } else {
+                Column {
+                    InfoLine("Имя", profileName, foreground, secondary)
+                    InfoLine("Username", "@$username", foreground, secondary)
+                    InfoLine("О себе", bio.ifBlank { "Не указано" }, foreground, secondary)
+                    InfoLine("ID", "Будет назначен сервером", foreground, secondary)
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Button(
+                        onClick = {
+                            editedName = profileName
+                            editedUsername = username
+                            editedBio = bio
+                            editing = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Purple)
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Редактировать профиль")
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileInput(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    foreground: Color,
+    secondary: Color
+) {
+    Column {
+        Text(label, color = secondary, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = TextStyle(color = foreground, fontSize = 15.sp),
+            cursorBrush = SolidColor(Purple),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) {
+                        Text("Введите $label", color = secondary, fontSize = 15.sp)
+                    }
+                    inner()
+                }
+            }
+        )
+        Spacer(Modifier.height(7.dp))
+        HorizontalDivider(color = secondary.copy(alpha = 0.25f))
     }
 }
 
@@ -622,7 +662,7 @@ private fun InfoLine(
     foreground: Color,
     secondary: Color
 ) {
-    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+    Column(Modifier.padding(vertical = 8.dp)) {
         Text(title, color = secondary, fontSize = 11.sp)
         Text(value, color = foreground, fontSize = 14.sp)
     }
@@ -636,45 +676,21 @@ private fun SettingsPage(
     onThemeChange: (Boolean) -> Unit
 ) {
     Column {
-        Text(
-            "Внешний вид",
-            color = foreground,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold
-        )
-
+        Text("Внешний вид", color = foreground, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
 
         GlassPanel(darkTheme = darkTheme) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Default.DarkMode,
-                    contentDescription = null,
-                    tint = Purple
-                )
-
+                Icon(Icons.Default.DarkMode, contentDescription = null, tint = Purple)
                 Spacer(Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Тёмная тема",
-                        color = foreground,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "Переключение оформления",
-                        color = secondary,
-                        fontSize = 12.sp
-                    )
+                Column(Modifier.weight(1f)) {
+                    Text("Тёмная тема", color = foreground, fontWeight = FontWeight.SemiBold)
+                    Text("Переключение оформления", color = secondary, fontSize = 12.sp)
                 }
-
-                Switch(
-                    checked = darkTheme,
-                    onCheckedChange = onThemeChange
-                )
+                Switch(checked = darkTheme, onCheckedChange = onThemeChange)
             }
         }
 
@@ -682,14 +698,8 @@ private fun SettingsPage(
 
         GlassPanel(darkTheme = darkTheme) {
             Column {
-                Text(
-                    "Цветовая схема",
-                    color = foreground,
-                    fontWeight = FontWeight.SemiBold
-                )
-
+                Text("Цветовая схема", color = foreground, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
-
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ColorDot(Purple)
                     ColorDot(Blue)
@@ -697,9 +707,7 @@ private fun SettingsPage(
                     ColorDot(Color(0xFF14B8A6))
                     ColorDot(Color(0xFFFFA726))
                 }
-
                 Spacer(Modifier.height(7.dp))
-
                 Text(
                     "Дополнительные темы появятся в следующих версиях.",
                     color = secondary,
@@ -712,22 +720,10 @@ private fun SettingsPage(
 
         GlassPanel(darkTheme = darkTheme) {
             Column {
-                Text(
-                    "О приложении",
-                    color = foreground,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Text("О приложении", color = foreground, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
-                Text(
-                    "Pulse Messenger Alpha 1.0",
-                    color = secondary,
-                    fontSize = 13.sp
-                )
-                Text(
-                    "Первая тестовая версия",
-                    color = secondary,
-                    fontSize = 12.sp
-                )
+                Text("Pulse Messenger Alpha 1.0", color = secondary, fontSize = 13.sp)
+                Text("Первая тестовая версия", color = secondary, fontSize = 12.sp)
             }
         }
     }
@@ -736,7 +732,7 @@ private fun SettingsPage(
 @Composable
 private fun ColorDot(color: Color) {
     Box(
-        modifier = Modifier
+        Modifier
             .size(29.dp)
             .clip(CircleShape)
             .background(color)
@@ -756,7 +752,7 @@ private fun GlassPanel(
     }
 
     Column(
-        modifier = modifier
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(19.dp))
             .background(panelColor)
