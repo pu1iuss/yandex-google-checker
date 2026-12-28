@@ -1,4 +1,3 @@
-
 package com.pulse.messenger
 
 import android.Manifest
@@ -37,6 +36,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.pulse.messenger.arena.ArenaController
+import com.pulse.messenger.arena.ArenaScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,7 +77,7 @@ private data class PulseChat(
 
 private data class PulseMessage(val text: String, val mine: Boolean)
 
-private enum class PulsePage { CHATS, PROFILE, SETTINGS }
+private enum class PulsePage { CHATS, PROFILE, SETTINGS, ARENA }
 
 @Composable
 private fun PulseApp() {
@@ -132,13 +134,22 @@ private fun PulseApp() {
                 )
             )
         } catch (_: Exception) {
-            Toast.makeText(context, "Не удалось открыть настройки приложения.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                "Не удалось открыть настройки приложения.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
     var darkTheme by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf(PulsePage.CHATS) }
     var selectedChat by remember { mutableStateOf<PulseChat?>(null) }
+
+    val arenaScope = rememberCoroutineScope()
+    val arenaController = remember {
+        ArenaController(context.applicationContext, arenaScope)
+    }
 
     var profileName by remember { mutableStateOf("Пользователь Pulse") }
     var username by remember { mutableStateOf("pulse_user") }
@@ -208,6 +219,7 @@ private fun PulseApp() {
                         onThemeChange = { darkTheme = it },
                         onPageChange = { page = it },
                         onChatClick = { selectedChat = it },
+                        arenaController = arenaController,
                         serverRunning = PulseServerStatus.isRunning,
                         serverStatus = PulseServerStatus.statusText,
                         serverAddress = PulseServerStatus.address,
@@ -237,6 +249,7 @@ private fun MainScreen(
     onThemeChange: (Boolean) -> Unit,
     onPageChange: (PulsePage) -> Unit,
     onChatClick: (PulseChat) -> Unit,
+    arenaController: ArenaController,
     serverRunning: Boolean,
     serverStatus: String,
     serverAddress: String,
@@ -270,6 +283,7 @@ private fun MainScreen(
                         PulsePage.CHATS -> "Твои разговоры"
                         PulsePage.PROFILE -> "Твой профиль"
                         PulsePage.SETTINGS -> "Настройки приложения"
+                        PulsePage.ARENA -> "Общение моделей"
                     },
                     color = secondary,
                     fontSize = 13.sp
@@ -283,7 +297,12 @@ private fun MainScreen(
                     .background(Brush.linearGradient(listOf(Purple, Blue))),
                 contentAlignment = Alignment.Center
             ) {
-                Text("P", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "P",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
@@ -291,6 +310,7 @@ private fun MainScreen(
 
         AnimatedContent(
             targetState = page,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "Page"
         ) { current ->
@@ -298,6 +318,7 @@ private fun MainScreen(
                 PulsePage.CHATS -> ChatsPage(
                     chats, foreground, secondary, darkTheme, onChatClick
                 )
+
                 PulsePage.PROFILE -> ProfilePage(
                     foreground = foreground,
                     secondary = secondary,
@@ -309,6 +330,7 @@ private fun MainScreen(
                     onUsernameChange = onUsernameChange,
                     onBioChange = onBioChange
                 )
+
                 PulsePage.SETTINGS -> SettingsPage(
                     foreground = foreground,
                     secondary = secondary,
@@ -321,10 +343,12 @@ private fun MainScreen(
                     onStopServer = onStopServer,
                     onOpenAppSettings = onOpenAppSettings
                 )
+
+                PulsePage.ARENA -> ArenaScreen(
+                    controller = arenaController
+                )
             }
         }
-
-        Spacer(Modifier.weight(1f))
 
         NavigationBar(
             containerColor = if (darkTheme) Color(0xFF211F32) else Color.White,
@@ -349,6 +373,12 @@ private fun MainScreen(
                 onClick = { onPageChange(PulsePage.SETTINGS) },
                 icon = { Icon(Icons.Default.Settings, contentDescription = "Настройки") },
                 label = { Text("Настройки") }
+            )
+            NavigationBarItem(
+                selected = page == PulsePage.ARENA,
+                onClick = { onPageChange(PulsePage.ARENA) },
+                icon = { Icon(Icons.Default.SmartToy, contentDescription = "AI Arena") },
+                label = { Text("AI Arena") }
             )
         }
     }
