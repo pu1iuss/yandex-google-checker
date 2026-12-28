@@ -101,7 +101,7 @@ private fun PulseApp() {
         }
     }
 
-    val startPulseServer = {
+    val startPulseServer: () -> Unit = {
         val serviceIntent = Intent(context, PulseServerService::class.java)
             .setAction(PulseServerService.ACTION_START)
 
@@ -116,16 +116,20 @@ private fun PulseApp() {
         } else {
             ContextCompat.startForegroundService(context, serviceIntent)
         }
+
+        Unit
     }
 
-    val stopPulseServer = {
+    val stopPulseServer: () -> Unit = {
         context.startService(
             Intent(context, PulseServerService::class.java)
                 .setAction(PulseServerService.ACTION_STOP)
         )
+
+        Unit
     }
 
-    val openAppSettings = {
+    val openAppSettings: () -> Unit = {
         try {
             context.startActivity(
                 Intent(
